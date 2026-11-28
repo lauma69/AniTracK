@@ -828,10 +828,17 @@ const state = {
   discover: [],
   discoverMode: 'popular',
   searchQuery: '',
-  discoverFormat: 'ALL',
-  discoverStatus: 'ALL',
+  discoverOrigin: 'ALL', // 'ALL' | 'ANIME' | 'DONGHUA'
+  discoverFormat: 'ALL', // 'ALL' | 'TV' | 'MOVIE' | 'OVA' | 'ONA' | 'SPECIAL'
+  discoverStatus: 'ALL', // 'ALL' | 'RELEASING' | 'FINISHED' | 'NOT_YET_RELEASED'
+  discoverSeason: null, // null | 'WINTER' | 'SPRING' | 'SUMMER' | 'FALL'
+  discoverYear: null, // null | number
   discoverGenre: null,
+  discoverGenres: [], // multi-select genres array
   discoverSort: 'POPULARITY_DESC',
+  discoverLayout: 'GRID', // 'GRID' | 'LIST'
+  discoverFilterTabOpen: false,
+  discoverFilterSubTab: 'all', // 'all' | 'origin' | 'format' | 'season' | 'genres' | 'rating'
   discoverPage: 1,
   discoverHasNextPage: true,
   discoverLoadingMore: false,
@@ -2978,13 +2985,16 @@ function renderDiscoverResultsShellHtml() {
   }
   if (!state.discover.length) {
     const q = state.searchQuery.trim();
+    const is18Mode = Boolean(state.prefs.showAdultContent);
     return `<div class="app-card" style="text-align:center;padding:44px 20px;">
-      <p style="color:var(--text-primary);font-size:16px;font-weight:700;margin:0 0 6px;">${q ? `No matches found for "${escapeHtml(q)}"` : 'No titles available'}</p>
-      <p style="color:var(--text-muted);font-size:13px;margin:0;">Try searching with English or alternate Donghua keywords, or clear active filters.</p>
+      <p style="color:var(--text-primary);font-size:16px;font-weight:700;margin:0 0 6px;">${q ? `No matches found for "${escapeHtml(q)}"` : is18Mode ? 'No 18+ titles match these filters' : 'No titles available'}</p>
+      <p style="color:var(--text-muted);font-size:13px;margin:0 0 16px;">Try adjusting your genre, format, season, year, or 18+ mode filters.</p>
+      <button type="button" class="capsule-pill active" id="btn-discover-empty-reset" style="height:40px;padding:0 20px;">Reset Filters</button>
     </div>`;
   }
+  const gridClass = state.discoverLayout === 'LIST' ? 'poster-grid discover-list-mode' : 'poster-grid';
   return `
-    <div class="poster-grid" id="discover-poster-grid">${state.discover.map((it) => renderPosterTrackerCard(it, false)).join('')}</div>
+    <div class="${gridClass}" id="discover-poster-grid">${state.discover.map((it) => renderPosterTrackerCard(it, false)).join('')}</div>
     <div id="discover-sentinel-wrap">${renderDiscoverFooterHtml()}</div>
   `;
 }
@@ -3009,6 +3019,10 @@ function updateDiscoverResultsShellDom() {
     const btnRetry = document.getElementById('btn-discover-retry');
     if (btnRetry) {
       btnRetry.onclick = () => fetchDiscoverCatalog(false, { inPlace: true, forceRefresh: true });
+    }
+    const btnEmptyReset = document.getElementById('btn-discover-empty-reset');
+    if (btnEmptyReset) {
+      btnEmptyReset.onclick = () => resetDiscoverFilters();
     }
     return true;
   }
@@ -3205,11 +3219,16 @@ const discoverSearchCache = new Map();
 async function fetchJikanSearchFallback(query, format, status, page, perPage, showAdult) {
   try {
     const params = new URLSearchParams({
-      q: query,
       page: String(page),
       limit: String(Math.min(25, Math.max(1, perPage)))
     });
-    if (!showAdult) params.set('sfw', 'true');
+    if (query) params.set('q', query);
+    if (showAdult) {
+      params.set('sfw', 'false');
+      params.set('rating', 'rx');
+    } else {
+      params.set('sfw', 'true');
+    }
     const fmtMap = { TV: 'tv', MOVIE: 'movie', OVA: 'ova', ONA: 'ona', SPECIAL: 'special' };
     if (format && fmtMap[format]) params.set('type', fmtMap[format]);
     const stMap = { RELEASING: 'airing', FINISHED: 'complete', NOT_YET_RELEASED: 'upcoming' };
@@ -3243,6 +3262,9 @@ async function fetchJikanSearchFallback(query, format, status, page, perPage, sh
           : 'FINISHED';
         const romaji = item?.title || '';
         const isDonghua = mappedFmt === 'ONA' && isLikelyPinyin(romaji);
+        const itemGenres = Array.isArray(item?.genres) ? item.genres.map((g) => g?.name).filter(Boolean) : [];
+        const ratingStr = String(item?.rating || '').toLowerCase();
+        const isAdultItem = Boolean(showAdult) || ratingStr.includes('rx') || ratingStr.includes('hentai') || isHentaiOrAdultAnime(itemGenres, false);
         return mapDiscoverMediaItem({
           id: malId,
           title: {
@@ -3263,8 +3285,8 @@ async function fetchJikanSearchFallback(query, format, status, page, perPage, sh
           episodes: item?.episodes || (mappedFmt === 'MOVIE' ? 1 : null),
           averageScore: item?.score ? Math.round(Number(item.score) * 10) : null,
           countryOfOrigin: isDonghua ? 'CN' : 'JP',
-          genres: Array.isArray(item?.genres) ? item.genres.map((g) => g?.name).filter(Boolean) : [],
-          isAdult: false,
+          genres: itemGenres,
+          isAdult: isAdultItem,
           description: item?.synopsis || ''
         });
       })
@@ -3273,6 +3295,44 @@ async function fetchJikanSearchFallback(query, format, status, page, perPage, sh
   } catch (_) {
     return null;
   }
+}
+
+function getEffectiveDiscoverGenres() {
+  const list = Array.isArray(state.discoverGenres) ? state.discoverGenres.filter(Boolean) : [];
+  if (list.length > 0) return list;
+  if (state.discoverGenre) return [state.discoverGenre];
+  return [];
+}
+
+function getDiscoverActiveFilterCount() {
+  let count = 0;
+  if (state.discoverOrigin && state.discoverOrigin !== 'ALL') count++;
+  if (state.discoverFormat && state.discoverFormat !== 'ALL') count++;
+  if (state.discoverStatus && state.discoverStatus !== 'ALL') count++;
+  if (state.discoverSeason) count++;
+  if (state.discoverYear) count++;
+  const genres = getEffectiveDiscoverGenres();
+  if (genres.length > 0) count += genres.length;
+  if (state.prefs.showAdultContent) count++;
+  return count;
+}
+
+function resetDiscoverFilters(options = {}) {
+  state.searchQuery = '';
+  state.discoverMode = 'popular';
+  state.discoverOrigin = 'ALL';
+  state.discoverFormat = 'ALL';
+  state.discoverStatus = 'ALL';
+  state.discoverSeason = null;
+  state.discoverYear = null;
+  state.discoverGenre = null;
+  state.discoverGenres = [];
+  state.discoverSort = 'POPULARITY_DESC';
+  if (options.resetAdultMode) {
+    state.prefs.showAdultContent = false;
+    savePrefs();
+  }
+  fetchDiscoverCatalog(false, { forceRefresh: true });
 }
 
 async function fetchDiscoverCatalog(loadMore = false, options = {}) {
@@ -3301,15 +3361,31 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
   const effectiveSort = trimmedSearch
     ? ['SEARCH_MATCH', ...(baseSort !== 'SEARCH_MATCH' ? [baseSort] : [])]
     : [baseSort];
+  const selectedGenres = getEffectiveDiscoverGenres();
+  const isAdultMode = Boolean(state.prefs.showAdultContent);
+
+  const effectiveCountry =
+    state.discoverOrigin === 'DONGHUA' || state.discoverMode === 'donghua'
+      ? 'CN'
+      : state.discoverOrigin === 'ANIME'
+      ? 'JP'
+      : null;
+  const effectiveSeason =
+    state.discoverSeason || (state.discoverMode === 'seasonal' ? getCurrentAnimeSeason() : null);
+  const effectiveYear =
+    state.discoverYear || (state.discoverMode === 'seasonal' ? new Date().getFullYear() : null);
 
   const cacheKey = JSON.stringify({
     q: trimmedSearch.toLowerCase(),
     mode: state.discoverMode,
+    origin: effectiveCountry || 'ALL',
     sort: baseSort,
     fmt: state.discoverFormat,
     st: state.discoverStatus,
-    genre: state.discoverGenre || '',
-    adult: Boolean(state.prefs.showAdultContent),
+    season: effectiveSeason || '',
+    year: effectiveYear || '',
+    genres: selectedGenres.slice().sort(),
+    adult: isAdultMode,
     page: targetPage
   });
 
@@ -3352,24 +3428,25 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
   const baseVariables = {
     page: targetPage,
     perPage: 30,
-    sort: effectiveSort
+    sort: effectiveSort,
+    // Safe Mode ON -> isAdult: false (strictly non-18+); 18+ Mode ON -> isAdult: true (strictly 18+ adult catalog)
+    isAdult: isAdultMode
   };
-  // CRITICAL: Only pass isAdult: false when Safe Mode is ON; OMIT isAdult when adult content is enabled
-  // (Passing isAdult: true tells AniList to return ONLY adult/hentai entries and hides all normal anime/donghua!)
-  if (!state.prefs.showAdultContent) baseVariables.isAdult = false;
   if (trimmedSearch) baseVariables.search = trimmedSearch;
   if (state.discoverFormat !== 'ALL') baseVariables.format = state.discoverFormat;
   if (state.discoverStatus !== 'ALL') baseVariables.status = state.discoverStatus;
-  if (state.discoverGenre) baseVariables.genre = state.discoverGenre;
-  if (state.discoverMode === 'donghua') baseVariables.countryOfOrigin = 'CN';
-  if (state.discoverMode === 'seasonal') {
-    baseVariables.season = getCurrentAnimeSeason();
-    baseVariables.seasonYear = new Date().getFullYear();
+  if (selectedGenres.length === 1) {
+    baseVariables.genre = selectedGenres[0];
+  } else if (selectedGenres.length > 1) {
+    baseVariables.genres = selectedGenres;
   }
+  if (effectiveCountry) baseVariables.countryOfOrigin = effectiveCountry;
+  if (effectiveSeason) baseVariables.season = effectiveSeason;
+  if (effectiveYear) baseVariables.seasonYear = Number(effectiveYear);
 
   const extraQueries =
     !loadMore && trimmedSearch.length >= 2
-      ? expandSearchQueries(trimmedSearch, state.discoverMode === 'donghua', 2)
+      ? expandSearchQueries(trimmedSearch, effectiveCountry === 'CN', 2)
       : [];
 
   const mediaFields = `
@@ -3400,6 +3477,7 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
     '$format: MediaFormat',
     '$status: MediaStatus',
     '$genre: String',
+    '$genres: [String]',
     '$countryOfOrigin: CountryCode',
     '$season: MediaSeason',
     '$seasonYear: Int',
@@ -3418,6 +3496,7 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
             format: $format,
             status: $status,
             genre: $genre,
+            genre_in: $genres,
             countryOfOrigin: $countryOfOrigin,
             season: $season,
             seasonYear: $seasonYear,
@@ -3430,7 +3509,6 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
     })
     .join('\n');
 
-  // Execute primary + dictionary aliases in ONE single batched GraphQL HTTP request (prevents AniList 429 bursts!)
   const batchedGql = `
     query(${varDecls.join(', ')}) {
       primary: Page(page: $page, perPage: $perPage) {
@@ -3445,6 +3523,7 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
           format: $format,
           status: $status,
           genre: $genre,
+          genre_in: $genres,
           countryOfOrigin: $countryOfOrigin,
           season: $season,
           seasonYear: $seasonYear,
@@ -3457,13 +3536,13 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
     }
   `;
 
-  const runBatchedAniListQuery = async () => {
+  const runBatchedAniListQuery = async (customVars = baseVariables) => {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const resp = await fetch('https://graphql.anilist.co', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: batchedGql, variables: baseVariables })
+          body: JSON.stringify({ query: batchedGql, variables: customVars })
         });
         if (resp.status === 429 || (resp.status >= 500 && resp.status < 600)) {
           if (attempt < 2) {
@@ -3484,8 +3563,27 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
   };
 
   try {
-    const json = await runBatchedAniListQuery();
+    let json = await runBatchedAniListQuery(baseVariables);
     if (myToken !== discoverFetchToken) return;
+
+    // If 18+ mode is active with narrow filters (e.g. specific Donghua/season) and strict isAdult:true returned 0 items,
+    // fall back to mature Ecchi/18+ genre query so 18+ mode still filters for mature titles rather than returning empty
+    if (
+      isAdultMode &&
+      (!json?.data?.primary?.media || json.data.primary.media.length === 0) &&
+      (effectiveCountry === 'CN' || effectiveSeason || effectiveYear || selectedGenres.length > 0)
+    ) {
+      const matureVars = { ...baseVariables };
+      delete matureVars.isAdult;
+      if (!matureVars.genre && !matureVars.genres) {
+        matureVars.genre = 'Ecchi';
+      }
+      const fallbackJson = await runBatchedAniListQuery(matureVars);
+      if (myToken !== discoverFetchToken) return;
+      if (fallbackJson?.data?.primary?.media?.length) {
+        json = fallbackJson;
+      }
+    }
 
     let mapped = [];
     let hasNext = false;
@@ -3501,12 +3599,16 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
         const list = p?.media || [];
         for (const m of list) {
           if (m?.id && !mergedById.has(Number(m.id))) {
-            mergedById.set(Number(m.id), mapDiscoverMediaItem(m));
+            const item = mapDiscoverMediaItem({
+              ...m,
+              isAdult: Boolean(m.isAdult) || isAdultMode
+            });
+            mergedById.set(Number(m.id), item);
           }
         }
       }
       mapped = Array.from(mergedById.values());
-    } else if (trimmedSearch) {
+    } else if (trimmedSearch || isAdultMode) {
       // Automatic Jikan v4 fallback whenever AniList rate-limits (429) or is temporarily unreachable
       const jikan = await fetchJikanSearchFallback(
         trimmedSearch,
@@ -3514,7 +3616,7 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
         state.discoverStatus !== 'ALL' ? state.discoverStatus : null,
         targetPage,
         24,
-        Boolean(state.prefs.showAdultContent)
+        isAdultMode
       );
       if (myToken !== discoverFetchToken) return;
       if (jikan) {
@@ -3523,6 +3625,19 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
         hasNext = jikan.hasNext;
       }
     }
+
+    // Strict client-side content rating & multi-genre enforcement
+    mapped = mapped.filter((item) => {
+      const itemIsAdult = Boolean(item.isAdult) || isHentaiOrAdultAnime(item.genres || [], Boolean(item.isAdult));
+      if (!isAdultMode && itemIsAdult) return false;
+      if (isAdultMode && !itemIsAdult) return false;
+      if (selectedGenres.length > 1) {
+        const itemGenreSet = new Set((item.genres || []).map((g) => String(g).toLowerCase()));
+        const allMatch = selectedGenres.every((g) => itemGenreSet.has(String(g).toLowerCase()));
+        if (!allMatch) return false;
+      }
+      return true;
+    });
 
     if (!loadMore && trimmedSearch && mapped.length > 0) {
       mapped.sort((a, b) => {
@@ -10068,7 +10183,14 @@ function renderPosterTrackerCard(item, showTrackingStepper = true) {
       <div class="poster-frame" data-open-detail="${effective.animeId}">
         <img src="${escapeHtml(effective.coverImage)}" alt="${escapeHtml(title)}" loading="lazy" />
         <div class="poster-scrim"></div>
-        ${sentiment ? `<div class="poster-top-left"><span class="sentiment-pill solid ${sentiment.key}">${sentiment.shortLabel}</span></div>` : ''}
+        ${
+          sentiment || effective.isAdult
+            ? `<div class="poster-top-left" style="display:flex;align-items:center;gap:5px;">
+                ${sentiment ? `<span class="sentiment-pill solid ${sentiment.key}">${sentiment.shortLabel}</span>` : ''}
+                ${effective.isAdult ? `<span class="adult-18-badge">18+</span>` : ''}
+               </div>`
+            : ''
+        }
         ${displayStars ? `<div class="poster-top-right"><span class="rating-badge"><span style="color:var(--accent-primary);">★</span> ${displayStars}</span></div>` : ''}
         ${airClock ? `<div class="poster-bottom-left">${escapeHtml(airClock)}</div>` : ''}
         <div class="poster-bottom-right">${escapeHtml(epBadge)}</div>
@@ -10239,6 +10361,372 @@ function renderHomeScreen() {
 // SCREEN 2: DISCOVER / EXPLORE SCREEN (Matches Screenshot 4 1:1)
 // ============================================================================
 
+function render18PlusSymbolHtml(isAdultMode) {
+  return `
+    <span class="symbol-18plus-emblem ${isAdultMode ? 'is-adult-active' : 'is-safe-active'}" aria-hidden="true">
+      <span class="symbol-18plus-text">18+</span>
+      ${!isAdultMode ? `<span class="symbol-18plus-slash"></span>` : ''}
+    </span>
+  `;
+}
+
+function renderDiscoverFilterTabPanelHtml() {
+  const isAdultMode = Boolean(state.prefs.showAdultContent);
+  const selectedGenres = getEffectiveDiscoverGenres();
+  const activeCount = getDiscoverActiveFilterCount();
+  const subTab = state.discoverFilterSubTab || 'all';
+  const curYear = new Date().getFullYear();
+  const quickYears = [curYear, curYear - 1, curYear - 2, curYear - 3, curYear - 4, curYear - 6];
+
+  const subTabs = [
+    { id: 'all', label: 'All Filters' },
+    { id: 'rating', label: '18+ / Safe Mode' },
+    { id: 'origin', label: 'Origin & Sort' },
+    { id: 'format', label: 'Format & Status' },
+    { id: 'season', label: 'Season & Year' },
+    { id: 'genres', label: `Genres${selectedGenres.length ? ` (${selectedGenres.length})` : ''}` }
+  ];
+
+  const originOptions = [
+    { key: 'ALL', label: 'All Catalog' },
+    { key: 'ANIME', label: 'Anime (JP)' },
+    { key: 'DONGHUA', label: 'Donghua (CN)' }
+  ];
+
+  const sortOptions = [
+    { key: 'POPULARITY_DESC', label: 'Popular' },
+    { key: 'TRENDING_DESC', label: 'Trending' },
+    { key: 'SCORE_DESC', label: 'Top Rated' },
+    { key: 'START_DATE_DESC', label: 'Newest' },
+    { key: 'TITLE_ROMAJI', label: 'Title (A–Z)' }
+  ];
+
+  const formatOptions = [
+    { key: 'ALL', label: 'All Formats' },
+    { key: 'TV', label: 'TV Series' },
+    { key: 'MOVIE', label: 'Movie' },
+    { key: 'OVA', label: 'OVA' },
+    { key: 'ONA', label: 'ONA' },
+    { key: 'SPECIAL', label: 'Special' }
+  ];
+
+  const statusOptions = [
+    { key: 'ALL', label: 'All Status' },
+    { key: 'RELEASING', label: 'Airing Now' },
+    { key: 'FINISHED', label: 'Finished' },
+    { key: 'NOT_YET_RELEASED', label: 'Upcoming' }
+  ];
+
+  const seasonOptions = [
+    { key: '', label: 'Any Season' },
+    { key: 'WINTER', label: 'Winter' },
+    { key: 'SPRING', label: 'Spring' },
+    { key: 'SUMMER', label: 'Summer' },
+    { key: 'FALL', label: 'Fall' }
+  ];
+
+  const showSection = (sec) => subTab === 'all' || subTab === sec;
+
+  return `
+    <section class="discover-filter-tab-panel" id="discover-filter-tab-panel" role="region" aria-label="Explore Catalogue Filter Tab">
+      <div class="discover-filter-tab-header">
+        <div>
+          <div class="micro-label" style="color:var(--accent-primary);">EXPLORE CATALOGUE • FILTER TAB</div>
+          <h3 class="serif-heading" style="font-size:22px;margin:2px 0 0;">Catalog Filters ${activeCount > 0 ? `<span class="discover-filter-active-pill">${activeCount} Active</span>` : ''}</h3>
+        </div>
+        <div class="discover-filter-header-actions">
+          <button type="button" class="discover-filter-reset-btn" id="btn-discover-filter-reset">Reset All</button>
+          <button type="button" class="discover-filter-close-btn" id="btn-discover-filter-close" title="Close Filter Tab">Done ✕</button>
+        </div>
+      </div>
+
+      <div class="discover-filter-subtabs" role="tablist">
+        ${subTabs
+          .map(
+            (t) => `
+            <button
+              type="button"
+              role="tab"
+              aria-selected="${subTab === t.id}"
+              class="discover-filter-subtab-btn ${subTab === t.id ? 'active' : ''}"
+              data-disc-filter-subtab="${t.id}"
+            >
+              ${t.id === 'rating' ? render18PlusSymbolHtml(isAdultMode) : ''}
+              <span>${escapeHtml(t.label)}</span>
+            </button>`
+          )
+          .join('')}
+      </div>
+
+      <div class="discover-filter-tab-body">
+        ${
+          showSection('rating')
+            ? `
+          <div class="discover-filter-group">
+            <div class="discover-filter-group-label">CONTENT RATING (SAFE / 18+ MODE)</div>
+            <div class="discover-rating-mode-grid">
+              <button
+                type="button"
+                class="discover-rating-mode-card ${!isAdultMode ? 'active-safe' : ''}"
+                data-disc-set-adult="false"
+              >
+                ${render18PlusSymbolHtml(false)}
+                <div class="discover-rating-mode-copy">
+                  <div class="discover-rating-mode-title">Safe Mode (Hide 18+)</div>
+                  <div class="discover-rating-mode-desc">Strictly filters out 18+, Hentai &amp; explicit adult titles from the catalogue</div>
+                </div>
+                <span class="discover-rating-mode-check">${!isAdultMode ? '● ACTIVE' : 'Select'}</span>
+              </button>
+
+              <button
+                type="button"
+                class="discover-rating-mode-card ${isAdultMode ? 'active-adult' : ''}"
+                data-disc-set-adult="true"
+              >
+                ${render18PlusSymbolHtml(true)}
+                <div class="discover-rating-mode-copy">
+                  <div class="discover-rating-mode-title">18+ Mode (Adult Catalog)</div>
+                  <div class="discover-rating-mode-desc">Filters the catalogue to show 18+ &amp; mature adult anime titles</div>
+                </div>
+                <span class="discover-rating-mode-check">${isAdultMode ? '● ACTIVE' : 'Select'}</span>
+              </button>
+            </div>
+          </div>`
+            : ''
+        }
+
+        ${
+          showSection('origin')
+            ? `
+          <div class="discover-filter-group-row">
+            <div class="discover-filter-group">
+              <div class="discover-filter-group-label">CATALOG ORIGIN</div>
+              <div class="discover-filter-chips-wrap">
+                ${originOptions
+                  .map(
+                    (o) => `
+                  <button
+                    type="button"
+                    class="capsule-pill ${state.discoverOrigin === o.key ? 'active' : ''}"
+                    data-disc-origin="${o.key}"
+                  >${escapeHtml(o.label)}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+
+            <div class="discover-filter-group">
+              <div class="discover-filter-group-label">SORT BY</div>
+              <div class="discover-filter-chips-wrap">
+                ${sortOptions
+                  .map(
+                    (s) => `
+                  <button
+                    type="button"
+                    class="capsule-pill ${state.discoverSort === s.key ? 'active' : ''}"
+                    data-disc-filter-sort="${s.key}"
+                  >${escapeHtml(s.label)}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+          </div>`
+            : ''
+        }
+
+        ${
+          showSection('format')
+            ? `
+          <div class="discover-filter-group-row">
+            <div class="discover-filter-group">
+              <div class="discover-filter-group-label">FORMAT</div>
+              <div class="discover-filter-chips-wrap">
+                ${formatOptions
+                  .map(
+                    (f) => `
+                  <button
+                    type="button"
+                    class="capsule-pill ${state.discoverFormat === f.key ? 'active' : ''}"
+                    data-disc-format="${f.key}"
+                  >${escapeHtml(f.label)}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+
+            <div class="discover-filter-group">
+              <div class="discover-filter-group-label">AIRING STATUS</div>
+              <div class="discover-filter-chips-wrap">
+                ${statusOptions
+                  .map(
+                    (st) => `
+                  <button
+                    type="button"
+                    class="capsule-pill ${state.discoverStatus === st.key ? 'active' : ''}"
+                    data-disc-status="${st.key}"
+                  >${escapeHtml(st.label)}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+          </div>`
+            : ''
+        }
+
+        ${
+          showSection('season')
+            ? `
+          <div class="discover-filter-group-row">
+            <div class="discover-filter-group">
+              <div class="discover-filter-group-label">RELEASE SEASON</div>
+              <div class="discover-filter-chips-wrap">
+                ${seasonOptions
+                  .map(
+                    (sn) => `
+                  <button
+                    type="button"
+                    class="capsule-pill ${(state.discoverSeason || '') === sn.key ? 'active' : ''}"
+                    data-disc-season="${sn.key}"
+                  >${escapeHtml(sn.label)}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+
+            <div class="discover-filter-group">
+              <div class="discover-filter-group-label">RELEASE YEAR</div>
+              <div class="discover-filter-chips-wrap" style="align-items:center;">
+                <button
+                  type="button"
+                  class="capsule-pill ${!state.discoverYear ? 'active' : ''}"
+                  data-disc-year=""
+                >Any Year</button>
+                ${quickYears
+                  .map(
+                    (yr) => `
+                  <button
+                    type="button"
+                    class="capsule-pill ${Number(state.discoverYear) === yr ? 'active' : ''}"
+                    data-disc-year="${yr}"
+                  >${yr}</button>`
+                  )
+                  .join('')}
+                <input
+                  id="inp-discover-custom-year"
+                  class="auth-input discover-year-input"
+                  type="number"
+                  min="1960"
+                  max="${curYear + 2}"
+                  placeholder="Custom Year..."
+                  value="${state.discoverYear ? escapeHtml(String(state.discoverYear)) : ''}"
+                />
+              </div>
+            </div>
+          </div>`
+            : ''
+        }
+
+        ${
+          showSection('genres')
+            ? `
+          <div class="discover-filter-group">
+            <div class="discover-filter-group-label">GENRES (CLICK TO SELECT ONE OR MULTIPLE)</div>
+            <div class="discover-filter-chips-wrap">
+              <button
+                type="button"
+                class="capsule-pill ${selectedGenres.length === 0 ? 'active' : ''}"
+                data-disc-multi-genre=""
+              >All Genres</button>
+              ${ANILIST_GENRES.map((g) => {
+                const isSel = selectedGenres.includes(g);
+                return `
+                  <button
+                    type="button"
+                    class="capsule-pill ${isSel ? 'active' : ''}"
+                    data-disc-multi-genre="${escapeHtml(g)}"
+                  >${isSel ? '✓ ' : ''}${escapeHtml(g)}</button>`;
+              }).join('')}
+            </div>
+          </div>`
+            : ''
+        }
+      </div>
+
+      <div class="discover-filter-tab-footer">
+        <span class="discover-filter-footer-summary">
+          ${isAdultMode ? '18+ Adult Catalog Active' : 'Safe Mode Active (18+ Hidden)'} • ${state.discover.length} Matching Titles
+        </span>
+        <div style="display:flex;gap:10px;">
+          <button type="button" class="btn-secondary" id="btn-discover-filter-reset-footer" style="height:38px;padding:0 16px;">Reset Filters</button>
+          <button type="button" class="btn-primary" id="btn-discover-filter-apply" style="height:38px;padding:0 20px;">Apply &amp; View Results</button>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+function renderDiscoverActiveFiltersBarHtml() {
+  const chips = [];
+  if (state.prefs.showAdultContent) {
+    chips.push({ type: 'adult', value: '', label: '18+ Mode ON', isAdultChip: true });
+  }
+  if (state.discoverOrigin && state.discoverOrigin !== 'ALL') {
+    chips.push({
+      type: 'origin',
+      value: 'ALL',
+      label: state.discoverOrigin === 'DONGHUA' ? 'Origin: Donghua (CN)' : 'Origin: Anime (JP)'
+    });
+  }
+  if (state.discoverFormat && state.discoverFormat !== 'ALL') {
+    chips.push({ type: 'format', value: 'ALL', label: `Format: ${state.discoverFormat}` });
+  }
+  if (state.discoverStatus && state.discoverStatus !== 'ALL') {
+    const stLabel =
+      state.discoverStatus === 'RELEASING'
+        ? 'Airing'
+        : state.discoverStatus === 'FINISHED'
+        ? 'Finished'
+        : 'Upcoming';
+    chips.push({ type: 'status', value: 'ALL', label: `Status: ${stLabel}` });
+  }
+  if (state.discoverSeason) {
+    chips.push({ type: 'season', value: '', label: `Season: ${state.discoverSeason}` });
+  }
+  if (state.discoverYear) {
+    chips.push({ type: 'year', value: '', label: `Year: ${state.discoverYear}` });
+  }
+  for (const g of getEffectiveDiscoverGenres()) {
+    chips.push({ type: 'genre', value: g, label: `Genre: ${g}` });
+  }
+
+  if (chips.length === 0) return '';
+
+  return `
+    <div class="discover-active-filters-bar">
+      <span class="discover-active-filters-label">ACTIVE FILTERS:</span>
+      <div class="discover-active-filters-chips">
+        ${chips
+          .map(
+            (c) => `
+          <button
+            type="button"
+            class="discover-active-filter-chip ${c.isAdultChip ? 'is-adult-chip' : ''}"
+            data-disc-clear-chip="${escapeHtml(c.type)}"
+            data-disc-clear-val="${escapeHtml(String(c.value))}"
+            title="Remove ${escapeHtml(c.label)}"
+          >
+            ${c.isAdultChip ? render18PlusSymbolHtml(true) : ''}
+            <span>${escapeHtml(c.label)}</span>
+            <span class="chip-close-x">✕</span>
+          </button>`
+          )
+          .join('')}
+      </div>
+      <button type="button" class="discover-active-filters-clear" id="btn-discover-clear-all-chips">Clear All</button>
+    </div>
+  `;
+}
+
 function renderDiscoverScreen() {
   const modes = [
     { id: 'trending', label: 'TRENDING', title: 'Trending', sort: 'TRENDING_DESC' },
@@ -10250,19 +10738,38 @@ function renderDiscoverScreen() {
   ];
 
   const activeModeObj = modes.find((m) => m.id === state.discoverMode) || modes[1];
+  const activeFilterCount = getDiscoverActiveFilterCount();
+  const isAdultMode = Boolean(state.prefs.showAdultContent);
+  const selectedGenres = getEffectiveDiscoverGenres();
 
   const topBar = renderObsidianTopBar({
     title: 'Discover',
     subtitle: 'THE GLOBAL CATALOG',
     actionsHtml: `
-      <button class="app-icon-btn" id="btn-toggle-layout" title="Toggle Grid/List">
-        ${SVG_ICONS.list}
+      <button
+        type="button"
+        class="app-icon-btn ${state.discoverLayout === 'LIST' ? 'active' : ''}"
+        id="btn-toggle-layout"
+        title="${state.discoverLayout === 'LIST' ? 'Switch to Grid View' : 'Switch to List View'}"
+      >
+        ${state.discoverLayout === 'LIST' ? SVG_ICONS.grid : SVG_ICONS.list}
       </button>
-      <button class="app-icon-btn" id="btn-open-filters" title="Filters">
+      <button
+        type="button"
+        class="app-icon-btn discover-filter-icon-btn ${state.discoverFilterTabOpen || activeFilterCount > 0 ? 'active' : ''}"
+        id="btn-open-filters"
+        aria-expanded="${Boolean(state.discoverFilterTabOpen)}"
+        title="Open Catalog Filter Tab"
+      >
         ${SVG_ICONS.tune}
+        ${activeFilterCount > 0 ? `<span class="discover-filter-count-badge">${activeFilterCount}</span>` : ''}
       </button>
     `
   });
+
+  const sectionHeading = state.searchQuery.trim()
+    ? `Search Results${isAdultMode ? ' (18+)' : ''}`
+    : `${activeModeObj.title}${isAdultMode ? ' • 18+ Catalog' : ''}`;
 
   return `
     ${topBar}
@@ -10272,30 +10779,40 @@ function renderDiscoverScreen() {
       <button class="clear-btn" id="btn-clear-disc-search" style="display:${state.searchQuery ? '' : 'none'};">✕</button>
     </div>
 
+    ${state.discoverFilterTabOpen ? renderDiscoverFilterTabPanelHtml() : ''}
+
     <div class="capsule-strip">
       ${modes
         .map(
           (m) => `
-          <button class="capsule-pill gold-solid ${state.discoverMode === m.id ? 'active' : ''}" data-disc-mode="${m.id}" data-disc-sort="${m.sort}">
+          <button type="button" class="capsule-pill gold-solid ${state.discoverMode === m.id ? 'active' : ''}" data-disc-mode="${m.id}" data-disc-sort="${m.sort}">
             ${m.label}
           </button>`
         )
         .join('')}
-      <button class="capsule-pill ${state.prefs.showAdultContent ? 'active' : ''}" id="btn-toggle-safe" style="border-color:rgba(80,200,130,0.45);color:var(--success);">
-        ${SVG_ICONS.shield}
-        <span>${state.prefs.showAdultContent ? '18+ SHOWN' : 'SAFE ON'}</span>
+      <button
+        type="button"
+        class="capsule-pill discover-safe-18-pill ${isAdultMode ? 'is-adult-mode active' : 'is-safe-mode'}"
+        id="btn-toggle-safe"
+        aria-pressed="${isAdultMode}"
+        title="${isAdultMode ? '18+ Mode is ON (Filtering for 18+ titles) — Click to switch to Safe Mode' : 'Safe Mode is ON (18+ titles hidden) — Click to switch to 18+ Mode'}"
+      >
+        ${render18PlusSymbolHtml(isAdultMode)}
+        <span>${isAdultMode ? '18+ MODE ON' : 'SAFE MODE'}</span>
       </button>
     </div>
 
     <div class="capsule-strip">
-      <button class="capsule-pill ${!state.discoverGenre ? 'active' : ''}" data-disc-genre="">All Genres</button>
+      <button type="button" class="capsule-pill ${selectedGenres.length === 0 ? 'active' : ''}" data-disc-genre="">All Genres</button>
       ${ANILIST_GENRES.map(
-        (g) => `<button class="capsule-pill ${state.discoverGenre === g ? 'active' : ''}" data-disc-genre="${g}">${g}</button>`
+        (g) => `<button type="button" class="capsule-pill ${selectedGenres.includes(g) ? 'active' : ''}" data-disc-genre="${g}">${g}</button>`
       ).join('')}
     </div>
 
+    ${renderDiscoverActiveFiltersBarHtml()}
+
     <div class="section-header-row" style="margin-top:8px;">
-      <h2 class="serif-heading" style="font-size:26px;">${escapeHtml(activeModeObj.title)}</h2>
+      <h2 class="serif-heading" style="font-size:26px;">${escapeHtml(sectionHeading)}</h2>
       <span class="micro-label" id="discover-count-label" style="color:var(--accent-primary);">${state.discover.length} TITLES</span>
     </div>
 
@@ -14719,19 +15236,212 @@ function bindAppEvents() {
     };
   }
 
+  const btnEmptyReset = document.getElementById('btn-discover-empty-reset');
+  if (btnEmptyReset) {
+    btnEmptyReset.onclick = () => resetDiscoverFilters();
+  }
+
+  const btnOpenFilters = document.getElementById('btn-open-filters');
+  if (btnOpenFilters) {
+    btnOpenFilters.onclick = () => {
+      state.discoverFilterTabOpen = !state.discoverFilterTabOpen;
+      renderApp();
+    };
+  }
+
+  const btnToggleLayout = document.getElementById('btn-toggle-layout');
+  if (btnToggleLayout) {
+    btnToggleLayout.onclick = () => {
+      state.discoverLayout = state.discoverLayout === 'LIST' ? 'GRID' : 'LIST';
+      renderApp();
+    };
+  }
+
+  const btnFilterClose = document.getElementById('btn-discover-filter-close');
+  if (btnFilterClose) {
+    btnFilterClose.onclick = () => {
+      state.discoverFilterTabOpen = false;
+      renderApp();
+    };
+  }
+
+  const btnFilterApply = document.getElementById('btn-discover-filter-apply');
+  if (btnFilterApply) {
+    btnFilterApply.onclick = () => {
+      state.discoverFilterTabOpen = false;
+      fetchDiscoverCatalog(false, { forceRefresh: true });
+    };
+  }
+
+  const btnFilterReset = document.getElementById('btn-discover-filter-reset');
+  if (btnFilterReset) {
+    btnFilterReset.onclick = () => resetDiscoverFilters({ resetAdultMode: true });
+  }
+  const btnFilterResetFooter = document.getElementById('btn-discover-filter-reset-footer');
+  if (btnFilterResetFooter) {
+    btnFilterResetFooter.onclick = () => resetDiscoverFilters({ resetAdultMode: true });
+  }
+  const btnClearAllChips = document.getElementById('btn-discover-clear-all-chips');
+  if (btnClearAllChips) {
+    btnClearAllChips.onclick = () => resetDiscoverFilters({ resetAdultMode: true });
+  }
+
+  document.querySelectorAll('[data-disc-filter-subtab]').forEach((btn) => {
+    btn.onclick = () => {
+      state.discoverFilterSubTab = btn.getAttribute('data-disc-filter-subtab') || 'all';
+      renderApp();
+    };
+  });
+
+  document.querySelectorAll('[data-disc-set-adult]').forEach((btn) => {
+    btn.onclick = () => {
+      const nextAdult = btn.getAttribute('data-disc-set-adult') === 'true';
+      if (Boolean(state.prefs.showAdultContent) !== nextAdult) {
+        state.prefs.showAdultContent = nextAdult;
+        savePrefs();
+        fetchDiscoverCatalog(false, { forceRefresh: true });
+      }
+    };
+  });
+
+  document.querySelectorAll('[data-disc-origin]').forEach((btn) => {
+    btn.onclick = () => {
+      const origin = btn.getAttribute('data-disc-origin') || 'ALL';
+      state.discoverOrigin = origin;
+      if (origin === 'DONGHUA') {
+        state.discoverMode = 'donghua';
+      } else if (state.discoverMode === 'donghua') {
+        state.discoverMode = 'popular';
+      }
+      fetchDiscoverCatalog(false, { forceRefresh: true });
+    };
+  });
+
+  document.querySelectorAll('[data-disc-filter-sort]').forEach((btn) => {
+    btn.onclick = () => {
+      state.discoverSort = btn.getAttribute('data-disc-filter-sort') || 'POPULARITY_DESC';
+      fetchDiscoverCatalog(false, { forceRefresh: true });
+    };
+  });
+
+  document.querySelectorAll('[data-disc-format]').forEach((btn) => {
+    btn.onclick = () => {
+      state.discoverFormat = btn.getAttribute('data-disc-format') || 'ALL';
+      fetchDiscoverCatalog(false, { forceRefresh: true });
+    };
+  });
+
+  document.querySelectorAll('[data-disc-status]').forEach((btn) => {
+    btn.onclick = () => {
+      state.discoverStatus = btn.getAttribute('data-disc-status') || 'ALL';
+      fetchDiscoverCatalog(false, { forceRefresh: true });
+    };
+  });
+
+  document.querySelectorAll('[data-disc-season]').forEach((btn) => {
+    btn.onclick = () => {
+      state.discoverSeason = btn.getAttribute('data-disc-season') || null;
+      fetchDiscoverCatalog(false, { forceRefresh: true });
+    };
+  });
+
+  document.querySelectorAll('[data-disc-year]').forEach((btn) => {
+    btn.onclick = () => {
+      const rawYr = btn.getAttribute('data-disc-year');
+      state.discoverYear = rawYr ? Number(rawYr) : null;
+      fetchDiscoverCatalog(false, { forceRefresh: true });
+    };
+  });
+
+  const inpCustomYear = document.getElementById('inp-discover-custom-year');
+  if (inpCustomYear) {
+    inpCustomYear.onchange = (e) => {
+      const val = String(e.target.value || '').replace(/\D/g, '').slice(0, 4);
+      const yr = val.length === 4 ? Number(val) : null;
+      state.discoverYear = yr && yr >= 1960 && yr <= new Date().getFullYear() + 2 ? yr : null;
+      fetchDiscoverCatalog(false, { forceRefresh: true });
+    };
+    inpCustomYear.onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        inpCustomYear.blur();
+      }
+    };
+  }
+
+  document.querySelectorAll('[data-disc-multi-genre]').forEach((btn) => {
+    btn.onclick = () => {
+      const g = btn.getAttribute('data-disc-multi-genre') || '';
+      if (!g) {
+        state.discoverGenres = [];
+        state.discoverGenre = null;
+      } else {
+        const cur = getEffectiveDiscoverGenres();
+        const next = cur.includes(g) ? cur.filter((x) => x !== g) : [...cur, g];
+        state.discoverGenres = next;
+        state.discoverGenre = next[0] || null;
+      }
+      fetchDiscoverCatalog(false, { forceRefresh: true });
+    };
+  });
+
+  document.querySelectorAll('[data-disc-clear-chip]').forEach((btn) => {
+    btn.onclick = () => {
+      const type = btn.getAttribute('data-disc-clear-chip');
+      const val = btn.getAttribute('data-disc-clear-val') || '';
+      if (type === 'adult') {
+        state.prefs.showAdultContent = false;
+        savePrefs();
+      } else if (type === 'origin') {
+        state.discoverOrigin = 'ALL';
+        if (state.discoverMode === 'donghua') state.discoverMode = 'popular';
+      } else if (type === 'format') {
+        state.discoverFormat = 'ALL';
+      } else if (type === 'status') {
+        state.discoverStatus = 'ALL';
+      } else if (type === 'season') {
+        state.discoverSeason = null;
+      } else if (type === 'year') {
+        state.discoverYear = null;
+      } else if (type === 'genre') {
+        const next = getEffectiveDiscoverGenres().filter((g) => g !== val);
+        state.discoverGenres = next;
+        state.discoverGenre = next[0] || null;
+      }
+      fetchDiscoverCatalog(false, { forceRefresh: true });
+    };
+  });
+
   document.querySelectorAll('[data-disc-mode]').forEach((btn) => {
     btn.onclick = () => {
       state.discoverMode = btn.getAttribute('data-disc-mode');
       state.discoverSort = btn.getAttribute('data-disc-sort') || 'POPULARITY_DESC';
       state.discoverStatus = state.discoverMode === 'airing' ? 'RELEASING' : 'ALL';
-      fetchDiscoverCatalog();
+      state.discoverOrigin = state.discoverMode === 'donghua' ? 'DONGHUA' : 'ALL';
+      if (state.discoverMode === 'seasonal') {
+        state.discoverSeason = getCurrentAnimeSeason();
+        state.discoverYear = new Date().getFullYear();
+      } else {
+        state.discoverSeason = null;
+        state.discoverYear = null;
+      }
+      fetchDiscoverCatalog(false, { forceRefresh: true });
     };
   });
 
   document.querySelectorAll('[data-disc-genre]').forEach((btn) => {
     btn.onclick = () => {
-      state.discoverGenre = btn.getAttribute('data-disc-genre') || null;
-      fetchDiscoverCatalog();
+      const g = btn.getAttribute('data-disc-genre') || '';
+      if (!g) {
+        state.discoverGenre = null;
+        state.discoverGenres = [];
+      } else {
+        const cur = getEffectiveDiscoverGenres();
+        const isOnlyThis = cur.length === 1 && cur[0] === g;
+        state.discoverGenres = isOnlyThis ? [] : [g];
+        state.discoverGenre = isOnlyThis ? null : g;
+      }
+      fetchDiscoverCatalog(false, { forceRefresh: true });
     };
   });
 
@@ -14740,7 +15450,7 @@ function bindAppEvents() {
     btnSafe.onclick = () => {
       state.prefs.showAdultContent = !state.prefs.showAdultContent;
       savePrefs();
-      fetchDiscoverCatalog();
+      fetchDiscoverCatalog(false, { forceRefresh: true });
     };
   }
 

@@ -1970,7 +1970,11 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
         performSearch(resetPage = true)
     }
 
-    fun performSearch(resetPage: Boolean = true, debounceMs: Long = 0L) {
+    fun performSearch(
+        resetPage: Boolean = true,
+        debounceMs: Long = 0L,
+        safeModeOverride: Boolean? = null
+    ) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             if (debounceMs > 0L) {
@@ -1988,9 +1992,12 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
             }
             _searchError.value = null
 
+            val effectiveSafeMode = safeModeOverride ?: preferences.value.safeModeEnabled
+            val isAdultQuery = !effectiveSafeMode
             val filters = _filterState.value
             val country = when {
                 filters.mediaType == "DONGHUA" -> "CN"
+                filters.mediaType == "ANIME" -> "JP"
                 filters.country != "ALL" -> filters.country
                 else -> null
             }
@@ -2004,18 +2011,22 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
                 countryOfOrigin = country,
                 sort = filters.sortBy,
                 page = currentDiscoverPage,
-                perPage = 24
+                perPage = 24,
+                isAdult = isAdultQuery
             )
             res.onSuccess { (mediaList, hasNext) ->
                 val entities = mediaList.map { media ->
                     val existing = repository.getAnimeByIdSync(media.id)
-                    AniListMetadataProvider.mapMediaToEntity(media, existing)
+                    AniListMetadataProvider.mapMediaToEntity(
+                        if (isAdultQuery && media.isAdult != true) media.copy(isAdult = true) else media,
+                        existing
+                    )
                 }.filter { entity ->
-                    val safeOk = !preferences.value.safeModeEnabled || !entity.isAdult
+                    val ratingOk = if (effectiveSafeMode) !entity.isAdult else entity.isAdult
                     val multiGenreOk = filters.selectedGenres.isEmpty() || filters.selectedGenres.all { g ->
                         entity.genres.contains(g, ignoreCase = true)
                     }
-                    safeOk && multiGenreOk
+                    ratingOk && multiGenreOk
                 }
                 repository.upsertCatalogItems(entities)
                 hasNextDiscoverPage = hasNext
@@ -3157,7 +3168,7 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
     fun setTitleLanguage(lang: String) = viewModelScope.launch { preferencesRepo.setTitleLanguage(lang) }
     fun setSafeModeEnabled(enabled: Boolean) = viewModelScope.launch {
         preferencesRepo.setSafeModeEnabled(enabled)
-        performSearch(resetPage = true)
+        performSearch(resetPage = true, safeModeOverride = enabled)
     }
 
     fun clearCatalogCache() {

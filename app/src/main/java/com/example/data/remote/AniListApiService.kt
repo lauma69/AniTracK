@@ -91,6 +91,7 @@ data class AniListMedia(
     val episodes: Int? = null,
     val duration: Int? = null,
     val genres: List<String>? = emptyList(),
+    val isAdult: Boolean? = null,
     val averageScore: Int? = null,
     val popularity: Int? = null,
     val season: String? = null,
@@ -207,7 +208,8 @@ interface AnimeMetadataProvider {
         countryOfOrigin: String?,
         sort: String,
         page: Int,
-        perPage: Int
+        perPage: Int,
+        isAdult: Boolean = false
     ): Result<Pair<List<AniListMedia>, Boolean>>
 
     suspend fun getTrendingAnime(page: Int = 1, perPage: Int = 20): Result<List<AniListMedia>>
@@ -282,10 +284,15 @@ object AniListQueries {
         hasSeasonYear: Boolean,
         hasStatus: Boolean,
         hasFormat: Boolean = false,
-        hasCountryOfOrigin: Boolean = false
+        hasCountryOfOrigin: Boolean = false,
+        hasIsAdult: Boolean = true
     ): String {
         val queryArgs = mutableListOf("\$page: Int", "\$perPage: Int", "\$sort: [MediaSort]")
-        val mediaArgs = mutableListOf("type: ANIME", "isAdult: false", "sort: \$sort")
+        val mediaArgs = mutableListOf("type: ANIME", "sort: \$sort")
+        if (hasIsAdult) {
+            queryArgs.add("\$isAdult: Boolean")
+            mediaArgs.add("isAdult: \$isAdult")
+        }
 
         if (hasSearch) {
             queryArgs.add("\$search: String")
@@ -344,6 +351,7 @@ object AniListQueries {
                   episodes
                   duration
                   genres
+                  isAdult
                   averageScore
                   popularity
                   season
@@ -384,7 +392,8 @@ object AniListQueries {
         hasSeasonYear: Boolean,
         hasStatus: Boolean,
         hasFormat: Boolean = false,
-        hasCountryOfOrigin: Boolean = false
+        hasCountryOfOrigin: Boolean = false,
+        hasIsAdult: Boolean = true
     ): String {
         val clampedAliases = aliasCount.coerceIn(0, 2)
         val queryArgs = mutableListOf(
@@ -393,7 +402,11 @@ object AniListQueries {
             "\$sort: [MediaSort]",
             "\$search: String"
         )
-        val sharedFilterArgs = mutableListOf("type: ANIME", "isAdult: false")
+        val sharedFilterArgs = mutableListOf("type: ANIME")
+        if (hasIsAdult) {
+            queryArgs.add("\$isAdult: Boolean")
+            sharedFilterArgs.add("isAdult: \$isAdult")
+        }
 
         if (hasGenre) {
             queryArgs.add("\$genre: String")
@@ -442,6 +455,7 @@ object AniListQueries {
                   episodes
                   duration
                   genres
+                  isAdult
                   averageScore
                   popularity
                   season

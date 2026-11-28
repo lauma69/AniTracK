@@ -350,15 +350,36 @@ fun PosterTrackerCard(
                         )
                 )
 
-                // Top-left Sentiment pill
-                if (sentiment != null) {
-                    SentimentPill(
-                        sentiment = sentiment,
-                        solid = true,
+                // Top-left Sentiment pill & 18+ Adult Badge
+                if (sentiment != null || anime.isAdult) {
+                    Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(9.dp)
-                    )
+                            .padding(9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (sentiment != null) {
+                            SentimentPill(
+                                sentiment = sentiment,
+                                solid = true
+                            )
+                        }
+                        if (anime.isAdult) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xFFE11D48).copy(alpha = 0.94f),
+                                border = BorderStroke(0.8.dp, Color(0xFFFDA4AF).copy(alpha = 0.85f))
+                            ) {
+                                Text(
+                                    text = "18+",
+                                    style = MicroUpperLabel.copy(fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 0.2.sp),
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp)
+                                )
+                            }
+                        }
+                    }
                 }
 
                 // Top-right 5-Star Rating pill
@@ -720,6 +741,20 @@ fun AnimeListRowCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
+                        if (anime.isAdult) {
+                            Surface(
+                                shape = RoundedCornerShape(5.dp),
+                                color = Color(0xFFE11D48).copy(alpha = 0.22f),
+                                border = BorderStroke(0.75.dp, Color(0xFFF43F5E).copy(alpha = 0.7f))
+                            ) {
+                                Text(
+                                    text = "18+",
+                                    style = MicroUpperLabel.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Black),
+                                    color = Color(0xFFFDA4AF),
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                         if (anime.isPinned) {
                             Icon(
                                 imageVector = Icons.Filled.PushPin,

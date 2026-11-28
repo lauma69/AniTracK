@@ -92,16 +92,19 @@ class AniListMetadataProvider(
     }
 
     private fun fetchJikanFallback(
-        query: String,
+        query: String?,
         format: String?,
         status: String?,
         page: Int,
-        perPage: Int
+        perPage: Int,
+        isAdult: Boolean = false
     ): Pair<List<AniListMedia>, Boolean>? {
         return runCatching {
-            val encodedQ = URLEncoder.encode(query, "UTF-8")
+            val encodedQ = URLEncoder.encode(query.orEmpty(), "UTF-8")
             val limit = perPage.coerceIn(1, 25)
-            val sb = StringBuilder("https://api.jikan.moe/v4/anime?q=$encodedQ&page=$page&limit=$limit&sfw=true")
+            val sfwParam = if (isAdult) "sfw=false&rating=rx" else "sfw=true"
+            val qParam = if (!query.isNullOrBlank()) "q=$encodedQ&" else ""
+            val sb = StringBuilder("https://api.jikan.moe/v4/anime?${qParam}page=$page&limit=$limit&$sfwParam")
             when (format?.uppercase()) {
                 "TV" -> sb.append("&type=tv")
                 "MOVIE" -> sb.append("&type=movie")
@@ -168,6 +171,12 @@ class AniListMetadataProvider(
                             genresArr.optJSONObject(g)?.optString("name")?.takeIf { it.isNotBlank() }?.let { genres.add(it) }
                         }
                     }
+                    val ratingStr = obj.optString("rating").lowercase()
+                    val isAdultItem = isAdult || ratingStr.contains("rx") || ratingStr.contains("hentai") ||
+                        genres.any { it.equals("Hentai", ignoreCase = true) || it.equals("Erotica", ignoreCase = true) }
+                    if (isAdultItem && genres.none { it.equals("Adult", ignoreCase = true) || it.equals("Hentai", ignoreCase = true) }) {
+                        genres.add("Adult")
+                    }
                     items.add(
                         AniListMedia(
                             id = malId,
@@ -183,6 +192,7 @@ class AniListMetadataProvider(
                             status = mappedStatus,
                             episodes = eps,
                             genres = genres,
+                            isAdult = isAdultItem,
                             averageScore = score100,
                             popularity = obj.optInt("members", 0),
                             seasonYear = year,
@@ -208,7 +218,8 @@ class AniListMetadataProvider(
         countryOfOrigin: String?,
         sort: String,
         page: Int,
-        perPage: Int
+        perPage: Int,
+        isAdult: Boolean
     ): Result<Pair<List<AniListMedia>, Boolean>> = withContext(Dispatchers.IO) {
         try {
             val cleanQuery = query?.trim()?.takeIf { it.isNotBlank() }
@@ -228,7 +239,8 @@ class AniListMetadataProvider(
                 cleanCountry.orEmpty(),
                 sort,
                 page.toString(),
-                perPage.toString()
+                perPage.toString(),
+                isAdult.toString()
             ).joinToString("|")
 
             val cached = searchCache[cacheKey]
@@ -270,7 +282,8 @@ class AniListMetadataProvider(
                     "page" to page,
                     "perPage" to perPage,
                     "sort" to effectiveSort,
-                    "search" to cleanQuery
+                    "search" to cleanQuery,
+                    "isAdult" to isAdult
                 )
                 if (cleanGenre != null) variables["genre"] = cleanGenre
                 if (cleanSeason != null) variables["season"] = cleanSeason
@@ -304,7 +317,8 @@ class AniListMetadataProvider(
                 val variables = mutableMapOf<String, Any?>(
                     "page" to page,
                     "perPage" to perPage,
-                    "sort" to effectiveSort
+                    "sort" to effectiveSort,
+                    "isAdult" to isAdult
                 )
                 if (cleanQuery != null) variables["search"] = cleanQuery
                 if (cleanGenre != null) variables["genre"] = cleanGenre
@@ -324,9 +338,48 @@ class AniListMetadataProvider(
                 }
             }
 
+            // If 18+ mode is active with narrow filters (e.g. Donghua or specific season) and strict isAdult=true returned empty,
+            // fall back to mature Ecchi query so 18+ mode still filters for mature titles
+            if (isAdult && mergedMedia.isNullOrEmpty() && (cleanCountry != null || cleanSeason != null || seasonYear != null || cleanGenre != null)) {
+                val fallbackGenre = cleanGenre ?: "Ecchi"
+                val fallbackGql = AniListQueries.buildMediaQuery(
+                    hasSearch = cleanQuery != null,
+                    hasGenre = true,
+                    hasSeason = cleanSeason != null,
+                    hasSeasonYear = seasonYear != null,
+                    hasStatus = cleanStatus != null,
+                    hasFormat = cleanFormat != null,
+                    hasCountryOfOrigin = cleanCountry != null,
+                    hasIsAdult = false
+                )
+                val fallbackVars = mutableMapOf<String, Any?>(
+                    "page" to page,
+                    "perPage" to perPage,
+                    "sort" to effectiveSort,
+                    "genre" to fallbackGenre
+                )
+                if (cleanQuery != null) fallbackVars["search"] = cleanQuery
+                if (cleanSeason != null) fallbackVars["season"] = cleanSeason
+                if (seasonYear != null) fallbackVars["seasonYear"] = seasonYear
+                if (cleanStatus != null) fallbackVars["status"] = cleanStatus
+                if (cleanFormat != null) fallbackVars["format"] = cleanFormat
+                if (cleanCountry != null) fallbackVars["countryOfOrigin"] = cleanCountry
+                val fallbackResp = executeWithRetry {
+                    apiService.queryMedia(AniListRequest(query = fallbackGql, variables = fallbackVars))
+                }
+                if (fallbackResp?.isSuccessful == true) {
+                    val pageData = fallbackResp.body()?.data?.Page
+                    val list = pageData?.media.orEmpty().map { it.copy(isAdult = true) }
+                    if (list.isNotEmpty()) {
+                        mergedMedia = list
+                        hasNext = (pageData?.pageInfo?.hasNextPage ?: false)
+                    }
+                }
+            }
+
             // Automatic Jikan v4 fallback if AniList rate-limited (429) or failed during a search
-            if (mergedMedia == null && cleanQuery != null) {
-                val jikan = fetchJikanFallback(cleanQuery, cleanFormat, cleanStatus, page, perPage)
+            if (mergedMedia == null && (cleanQuery != null || isAdult)) {
+                val jikan = fetchJikanFallback(cleanQuery, cleanFormat, cleanStatus, page, perPage, isAdult = isAdult)
                 if (jikan != null) {
                     mergedMedia = jikan.first
                     hasNext = jikan.second
@@ -823,7 +876,12 @@ class AniListMetadataProvider(
         }
 
         fun mapMediaToEntity(media: AniListMedia, existing: AnimeEntity? = null): AnimeEntity {
-            val genresList = media.genres.orEmpty()
+            val rawGenres = media.genres.orEmpty()
+            val genresList = if (media.isAdult == true && rawGenres.none { it.equals("Hentai", true) || it.equals("Adult", true) || it.equals("Erotica", true) }) {
+                rawGenres + "Adult"
+            } else {
+                rawGenres
+            }
             val studiosList = media.studios?.nodes.orEmpty().mapNotNull { it.name?.trim()?.takeIf { n -> n.isNotBlank() } }
             val isDonghua = media.countryOfOrigin.equals("CN", ignoreCase = true) ||
                 genresList.any { it.contains("Donghua", ignoreCase = true) }

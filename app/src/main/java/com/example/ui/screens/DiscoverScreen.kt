@@ -288,19 +288,20 @@ fun DiscoverScreen(
                                 }
                             )
 
+                            val totalActiveFilters = filterState.activeFilterCount + if (!preferences.safeModeEnabled) 1 else 0
                             BadgedBox(
                                 badge = {
-                                    if (filterState.activeFilterCount > 0) {
+                                    if (totalActiveFilters > 0) {
                                         Badge(containerColor = colors.accentPrimary, contentColor = colors.onAccentPrimary) {
-                                            Text(filterState.activeFilterCount.toString())
+                                            Text(totalActiveFilters.toString())
                                         }
                                     }
                                 }
                             ) {
                                 AppIconButton(
                                     icon = Icons.Filled.FilterList,
-                                    contentDescription = "Open filters",
-                                    onClick = { showFilterSheet = true },
+                                    contentDescription = "Open filter tab",
+                                    onClick = { showFilterSheet = !showFilterSheet },
                                     modifier = Modifier.testTag("discover_filter_button")
                                 )
                             }
@@ -313,6 +314,20 @@ fun DiscoverScreen(
                         placeholder = "Search 25,000+ anime & Donghua...",
                         modifier = Modifier.testTag("discover_search_input")
                     )
+
+                    if (showFilterSheet) {
+                        DiscoverFilterTabPanel(
+                            current = filterState,
+                            safeModeEnabled = preferences.safeModeEnabled,
+                            onToggleSafeMode = { viewModel.setSafeModeEnabled(it) },
+                            onUpdateFilterState = { updated -> viewModel.updateFilterState(updated) },
+                            onReset = {
+                                viewModel.setSafeModeEnabled(true)
+                                viewModel.resetFilters()
+                            },
+                            onClose = { showFilterSheet = false }
+                        )
+                    }
 
                     // Catalogue Discovery Dock (Capsule Pills with Champagne Gold Active Gradient)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -351,28 +366,28 @@ fun DiscoverScreen(
                             val safeOn = preferences.safeModeEnabled
                             Surface(
                                 shape = CircleShape,
-                                color = if (safeOn) colors.elevatedSurface.copy(alpha = 0.72f) else colors.error.copy(alpha = 0.16f),
+                                color = if (safeOn) colors.success.copy(alpha = 0.10f) else Color(0xFFE11D48).copy(alpha = 0.18f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (safeOn) colors.success.copy(alpha = 0.45f) else Color(0xFFF43F5E).copy(alpha = 0.72f)
+                                ),
                                 modifier = Modifier
                                     .height(35.dp)
                                     .pointerHoverIcon(PointerIcon.Hand)
                                     .clip(CircleShape)
                                     .clickable { viewModel.setSafeModeEnabled(!safeOn) }
+                                    .testTag("discover_safe_18_toggle")
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.padding(horizontal = 13.dp)
                                 ) {
-                                    Icon(
-                                        Icons.Filled.Shield,
-                                        contentDescription = null,
-                                        tint = if (safeOn) colors.success else colors.error,
-                                        modifier = Modifier.size(13.dp)
-                                    )
+                                    Age18PlusSymbolBadge(isAdultMode = !safeOn)
                                     Text(
-                                        text = if (safeOn) "SAFE ON" else "18+ SHOWN",
-                                        style = MicroUpperLabel.copy(fontSize = 9.sp, letterSpacing = 0.7.sp),
-                                        color = colors.textPrimary
+                                        text = if (safeOn) "SAFE MODE" else "18+ MODE ON",
+                                        style = MicroUpperLabel.copy(fontSize = 9.sp, letterSpacing = 0.7.sp, fontWeight = FontWeight.ExtraBold),
+                                        color = if (safeOn) colors.success else Color(0xFFFDA4AF)
                                     )
                                 }
                             }
@@ -459,8 +474,9 @@ fun DiscoverScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.Bottom
                                 ) {
+                                    val baseTitle = if (searchQuery.isNotBlank()) "Search Results" else activeSectionTitle
                                     Text(
-                                        text = if (searchQuery.isNotBlank()) "Search Results" else activeSectionTitle,
+                                        text = if (!preferences.safeModeEnabled) "$baseTitle • 18+ Catalog" else baseTitle,
                                         fontFamily = CormorantSerifFamily,
                                         fontSize = 23.sp,
                                         fontWeight = FontWeight.Medium,
@@ -562,22 +578,7 @@ fun DiscoverScreen(
         }
     }
 
-    if (showFilterSheet) {
-        DiscoverFilterBottomSheet(
-            current = filterState,
-            safeModeEnabled = preferences.safeModeEnabled,
-            onToggleSafeMode = { viewModel.setSafeModeEnabled(it) },
-            onDismiss = { showFilterSheet = false },
-            onApply = { updated ->
-                viewModel.updateFilterState(updated)
-                showFilterSheet = false
-            },
-            onReset = {
-                viewModel.resetFilters()
-                showFilterSheet = false
-            }
-        )
-    }
+    // Inline DiscoverFilterTabPanel is rendered at the top of the screen when showFilterSheet is true
 
     contextAnime?.let { target ->
         val liveTarget = watchlist.firstOrNull { it.id == target.id } ?: target
@@ -635,6 +636,304 @@ private fun GenreFilterPill(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                 color = if (selected) colors.highlight else colors.textSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun Age18PlusSymbolBadge(
+    isAdultMode: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = AppTheme.colors
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = if (isAdultMode) Color(0xFFE11D48) else colors.success.copy(alpha = 0.16f),
+        border = BorderStroke(
+            1.2.dp,
+            if (isAdultMode) Color(0xFFFDA4AF).copy(alpha = 0.9f) else colors.success.copy(alpha = 0.7f)
+        ),
+        modifier = modifier.height(20.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 5.dp)
+        ) {
+            Text(
+                text = "18+",
+                style = MicroUpperLabel.copy(
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.2).sp
+                ),
+                color = if (isAdultMode) Color.White else colors.success
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun DiscoverFilterTabPanel(
+    current: DiscoverFilterState,
+    safeModeEnabled: Boolean,
+    onToggleSafeMode: (Boolean) -> Unit,
+    onUpdateFilterState: (DiscoverFilterState) -> Unit,
+    onReset: () -> Unit,
+    onClose: () -> Unit
+) {
+    val colors = AppTheme.colors
+    var activeSubTab by remember { mutableStateOf("ALL") }
+    var yearInput by remember(current.yearFrom) { mutableStateOf(current.yearFrom?.toString() ?: "") }
+    val currentYear = remember { Year.now().value }
+    val quickYears = remember(currentYear) { listOf(currentYear, currentYear - 1, currentYear - 2, currentYear - 5) }
+
+    val subTabs = listOf(
+        "ALL" to "All Filters",
+        "RATING" to "18+ / Safe Mode",
+        "ORIGIN" to "Origin & Sort",
+        "FORMAT" to "Format & Status",
+        "SEASON" to "Season & Year",
+        "GENRES" to "Genres"
+    )
+
+    AppCard(
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("discover_filter_tab_panel")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(420.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("EXPLORE CATALOGUE • FILTER TAB", style = MicroUpperLabel, color = colors.accentPrimary)
+                    Text("Catalog Filters", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onReset) { Text("Reset All", color = colors.accentPrimary) }
+                    TextButton(onClick = onClose) { Text("Done ✕", color = colors.textPrimary) }
+                }
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(subTabs, key = { it.first }) { (tabKey, tabLabel) ->
+                    FilterChip(
+                        selected = activeSubTab == tabKey,
+                        onClick = { activeSubTab = tabKey },
+                        shape = CircleShape,
+                        leadingIcon = if (tabKey == "RATING") {
+                            { Age18PlusSymbolBadge(isAdultMode = !safeModeEnabled) }
+                        } else null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = colors.accentPrimary.copy(alpha = 0.2f),
+                            selectedLabelColor = colors.highlight
+                        ),
+                        label = { Text(tabLabel) }
+                    )
+                }
+            }
+
+            if (activeSubTab == "ALL" || activeSubTab == "RATING") {
+                Text("CONTENT RATING (SAFE / 18+ MODE)", style = MicroUpperLabel, color = colors.accentPrimary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = safeModeEnabled,
+                        onClick = { onToggleSafeMode(true) },
+                        shape = CircleShape,
+                        leadingIcon = { Age18PlusSymbolBadge(isAdultMode = false) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = colors.success.copy(alpha = 0.18f),
+                            selectedLabelColor = colors.success
+                        ),
+                        label = { Text("Safe Mode (Hide 18+)") }
+                    )
+                    FilterChip(
+                        selected = !safeModeEnabled,
+                        onClick = { onToggleSafeMode(false) },
+                        shape = CircleShape,
+                        leadingIcon = { Age18PlusSymbolBadge(isAdultMode = true) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Color(0xFFE11D48).copy(alpha = 0.22f),
+                            selectedLabelColor = Color(0xFFFDA4AF)
+                        ),
+                        label = { Text("18+ Mode (Adult Catalog)") }
+                    )
+                }
+            }
+
+            if (activeSubTab == "ALL" || activeSubTab == "ORIGIN") {
+                Text("ORIGIN", style = MicroUpperLabel, color = colors.accentPrimary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                    listOf("ALL" to "All Catalog", "ANIME" to "Anime (JP)", "DONGHUA" to "Donghua (CN)").forEach { (key, label) ->
+                        FilterChip(
+                            selected = current.mediaType == key,
+                            onClick = {
+                                onUpdateFilterState(
+                                    current.copy(
+                                        mediaType = key,
+                                        country = when (key) {
+                                            "DONGHUA" -> "CN"
+                                            "ANIME" -> "JP"
+                                            else -> "ALL"
+                                        }
+                                    )
+                                )
+                            },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.accentPrimary.copy(alpha = 0.2f),
+                                selectedLabelColor = colors.highlight
+                            ),
+                            label = { Text(label) }
+                        )
+                    }
+                }
+
+                Text("SORT BY", style = MicroUpperLabel, color = colors.accentPrimary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                    SORT_OPTIONS.forEach { (key, label) ->
+                        FilterChip(
+                            selected = current.sortBy == key,
+                            onClick = { onUpdateFilterState(current.copy(sortBy = key)) },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.accentPrimary.copy(alpha = 0.2f),
+                                selectedLabelColor = colors.highlight
+                            ),
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+
+            if (activeSubTab == "ALL" || activeSubTab == "FORMAT") {
+                Text("FORMAT", style = MicroUpperLabel, color = colors.accentPrimary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                    listOf("ALL", "TV", "MOVIE", "OVA", "ONA", "SPECIAL").forEach { fmt ->
+                        FilterChip(
+                            selected = current.format == fmt,
+                            onClick = { onUpdateFilterState(current.copy(format = fmt)) },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.accentPrimary.copy(alpha = 0.2f),
+                                selectedLabelColor = colors.highlight
+                            ),
+                            label = { Text(fmt) }
+                        )
+                    }
+                }
+
+                Text("AIRING STATUS", style = MicroUpperLabel, color = colors.accentPrimary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                    listOf(
+                        "ALL" to "All",
+                        "RELEASING" to "Airing",
+                        "FINISHED" to "Finished",
+                        "NOT_YET_RELEASED" to "Upcoming"
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = current.status == key,
+                            onClick = { onUpdateFilterState(current.copy(status = key)) },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.accentPrimary.copy(alpha = 0.2f),
+                                selectedLabelColor = colors.highlight
+                            ),
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+
+            if (activeSubTab == "ALL" || activeSubTab == "SEASON") {
+                Text("SEASON & YEAR", style = MicroUpperLabel, color = colors.accentPrimary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                    listOf(null to "Any", "WINTER" to "Winter", "SPRING" to "Spring", "SUMMER" to "Summer", "FALL" to "Fall").forEach { (key, label) ->
+                        FilterChip(
+                            selected = current.season == key,
+                            onClick = { onUpdateFilterState(current.copy(season = key)) },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.accentPrimary.copy(alpha = 0.2f),
+                                selectedLabelColor = colors.highlight
+                            ),
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                    FilterChip(
+                        selected = current.yearFrom == null,
+                        onClick = { yearInput = ""; onUpdateFilterState(current.copy(yearFrom = null)) },
+                        shape = CircleShape,
+                        label = { Text("Any Year") }
+                    )
+                    quickYears.forEach { yr ->
+                        FilterChip(
+                            selected = current.yearFrom == yr,
+                            onClick = { yearInput = yr.toString(); onUpdateFilterState(current.copy(yearFrom = yr)) },
+                            shape = CircleShape,
+                            label = { Text(yr.toString()) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = yearInput,
+                    onValueChange = { raw ->
+                        yearInput = raw.filter { it.isDigit() }.take(4)
+                        val yr = yearInput.takeIf { it.length == 4 }?.toIntOrNull()
+                        if (yearInput.isEmpty() || yr != null) {
+                            onUpdateFilterState(current.copy(yearFrom = yr))
+                        }
+                    },
+                    label = { Text("Custom Release Year") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (activeSubTab == "ALL" || activeSubTab == "GENRES") {
+                Text("GENRES", style = MicroUpperLabel, color = colors.accentPrimary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                    ANILIST_GENRES.forEach { genre ->
+                        val selected = current.selectedGenres.contains(genre)
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                val next = if (selected) current.selectedGenres - genre else current.selectedGenres + genre
+                                onUpdateFilterState(current.copy(selectedGenres = next))
+                            },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.accentPrimary.copy(alpha = 0.2f),
+                                selectedLabelColor = colors.highlight
+                            ),
+                            label = { Text(genre) }
+                        )
+                    }
+                }
+            }
+
+            AppPrimaryButton(
+                text = "Apply & View Results",
+                onClick = onClose,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
