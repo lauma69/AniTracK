@@ -3,7 +3,7 @@
 -- Run this script once in the Supabase SQL Editor to apply all SQL & RLS fixes.
 -- ============================================================================
 
--- 1. Restrict resolve_login_email to service_role (Prevents Private Email Harvesting)
+-- 1. Enable Username Sign-In with Strict Exact-Match & Length Validation
 CREATE OR REPLACE FUNCTION public.resolve_login_email(p_identifier TEXT)
 RETURNS TEXT
 LANGUAGE plpgsql
@@ -14,7 +14,6 @@ AS $$
 DECLARE
     v_clean TEXT := trim(leading '@' FROM trim(COALESCE(p_identifier, '')));
     v_email TEXT;
-    v_caller_role TEXT := COALESCE(current_setting('request.jwt.claim.role', true), '');
 BEGIN
     IF v_clean = '' THEN
         RETURN NULL;
@@ -22,8 +21,8 @@ BEGIN
     IF position('@' IN v_clean) > 1 THEN
         RETURN lower(v_clean);
     END IF;
-    IF v_caller_role <> 'service_role' THEN
-        RAISE EXCEPTION 'Direct username-to-email lookup is restricted for privacy. Please sign in with your email address.';
+    IF char_length(v_clean) < 2 OR char_length(v_clean) > 32 THEN
+        RETURN NULL;
     END IF;
     SELECT u.email INTO v_email
     FROM public.profiles p
@@ -34,8 +33,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.resolve_login_email(TEXT) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.resolve_login_email(TEXT) TO service_role;
+REVOKE ALL ON FUNCTION public.resolve_login_email(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.resolve_login_email(TEXT) TO anon, authenticated, service_role;
 
 -- 2. Open Community Join (No member limit, no invitation code required, no auto-admin escalation)
 CREATE OR REPLACE FUNCTION public.validate_invitation_code(p_code TEXT DEFAULT NULL)

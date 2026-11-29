@@ -623,7 +623,7 @@ BEGIN
 END;
 $$;
 
--- 5.7 Resolve email from username or email for dual sign-in & password reset (Restricted to service_role to prevent email harvesting)
+-- 5.7 Resolve email from username or email for dual sign-in & password reset
 CREATE OR REPLACE FUNCTION public.resolve_login_email(p_identifier TEXT)
 RETURNS TEXT
 LANGUAGE plpgsql
@@ -634,7 +634,6 @@ AS $$
 DECLARE
     v_clean TEXT := trim(leading '@' FROM trim(COALESCE(p_identifier, '')));
     v_email TEXT;
-    v_caller_role TEXT := COALESCE(current_setting('request.jwt.claim.role', true), '');
 BEGIN
     IF v_clean = '' THEN
         RETURN NULL;
@@ -642,8 +641,8 @@ BEGIN
     IF position('@' IN v_clean) > 1 THEN
         RETURN lower(v_clean);
     END IF;
-    IF v_caller_role <> 'service_role' THEN
-        RAISE EXCEPTION 'Direct username-to-email lookup is restricted for privacy. Please sign in with your email address.';
+    IF char_length(v_clean) < 2 OR char_length(v_clean) > 32 THEN
+        RETURN NULL;
     END IF;
     SELECT u.email INTO v_email
     FROM public.profiles p
@@ -1180,8 +1179,8 @@ GRANT EXECUTE ON FUNCTION public.is_username_available(TEXT) TO anon, authentica
 REVOKE ALL ON FUNCTION public.check_username_status(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.check_username_status(TEXT) TO anon, authenticated;
 
-REVOKE ALL ON FUNCTION public.resolve_login_email(TEXT) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.resolve_login_email(TEXT) TO service_role;
+REVOKE ALL ON FUNCTION public.resolve_login_email(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.resolve_login_email(TEXT) TO anon, authenticated, service_role;
 
 REVOKE ALL ON FUNCTION public.can_register_email(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.can_register_email(TEXT) TO anon, authenticated;
