@@ -13,6 +13,14 @@ export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS_HEADERS });
 }
 
+const ALLOWED_GEMINI_MODELS = new Set([
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
+  'gemini-2.0-flash',
+  'gemini-1.5-flash',
+  'gemini-1.5-pro'
+]);
+
 export async function onRequestPost(context) {
   try {
     const apiKey = context.env && context.env.GEMINI_API_KEY;
@@ -28,13 +36,34 @@ export async function onRequestPost(context) {
       );
     }
 
-    const body = await context.request.json();
-    const model = body.model || 'gemini-2.5-flash';
+    const rawBodyText = await context.request.text();
+    if (rawBodyText.length > 65536) {
+      return new Response(
+        JSON.stringify({ error: 'Request payload exceeds maximum allowed size (64 KB).' }),
+        {
+          status: 413,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+        }
+      );
+    }
+
+    const body = rawBodyText ? JSON.parse(rawBodyText) : {};
+    const requestedModel = String(body.model || 'gemini-2.5-flash').trim();
+    if (!ALLOWED_GEMINI_MODELS.has(requestedModel)) {
+      return new Response(
+        JSON.stringify({ error: 'Disallowed or unsupported Gemini model identifier.' }),
+        {
+          status: 400,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+        }
+      );
+    }
+    const model = requestedModel;
 
     const contents =
       body.contents ||
       (body.prompt
-        ? [{ role: 'user', parts: [{ text: String(body.prompt) }] }]
+        ? [{ role: 'user', parts: [{ text: String(body.prompt).slice(0, 16000) }] }]
         : []);
 
     const payload = {
@@ -44,7 +73,7 @@ export async function onRequestPost(context) {
     if (body.systemInstruction) {
       payload.systemInstruction =
         typeof body.systemInstruction === 'string'
-          ? { parts: [{ text: body.systemInstruction }] }
+          ? { parts: [{ text: body.systemInstruction.slice(0, 4000) }] }
           : body.systemInstruction;
     }
 

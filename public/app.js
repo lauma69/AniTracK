@@ -1453,7 +1453,21 @@ function escapeHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeHttpUrl(url, fallback = '') {
+  const clean = String(url || '').trim();
+  if (!clean) return fallback;
+  if (clean.startsWith('/') && !clean.startsWith('//')) return clean;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch (_) {}
+  return fallback;
 }
 
 const AVATAR_IMG_ONERROR =
@@ -2646,9 +2660,10 @@ async function loadCommunityReviews() {
     });
     const valid = Array.from(dedupMap.values());
 
-    const userIds = Array.from(new Set(valid.map((r) => r.user_id).filter(Boolean)));
-    const noteIds = valid.filter((r) => r.source === 'community_notes').map((r) => r.id).filter(Boolean);
-    const reviewIds = valid.filter((r) => r.source === 'user_anime').map((r) => r.id).filter(Boolean);
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const userIds = Array.from(new Set(valid.map((r) => String(r.user_id || '').trim()).filter((id) => uuidPattern.test(id))));
+    const noteIds = valid.filter((r) => r.source === 'community_notes').map((r) => String(r.id || '').trim()).filter((id) => uuidPattern.test(id));
+    const reviewIds = valid.filter((r) => r.source === 'user_anime').map((r) => String(r.id || '').trim()).filter((id) => uuidPattern.test(id));
 
     const [profRows, reviewLikeRows, noteLikeRows] = await Promise.all([
       userIds.length > 0

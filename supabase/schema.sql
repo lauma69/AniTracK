@@ -333,87 +333,35 @@ END;
 $$;
 
 -- ----------------------------------------------------------------------------
--- 5. ATOMIC INVITATION & 50-MEMBER CAPACITY RPCs
+-- 5. OPEN COMMUNITY JOIN & MEMBERSHIP RPCs (No member limit, no invitation required)
 -- ----------------------------------------------------------------------------
 
--- 5.1 Validate invitation before/during registration
-CREATE OR REPLACE FUNCTION public.validate_invitation_code(p_code TEXT)
+-- 5.1 Open community validation (no capacity limit or invitation code required)
+CREATE OR REPLACE FUNCTION public.validate_invitation_code(p_code TEXT DEFAULT NULL)
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-    v_invite RECORD;
     v_active_count INTEGER;
-    v_clean_code TEXT := upper(trim(COALESCE(p_code, '')));
 BEGIN
     SELECT COUNT(*) INTO v_active_count
     FROM public.community_members
     WHERE status = 'active';
 
-    IF v_active_count >= 50 THEN
-        RETURN jsonb_build_object(
-            'valid', FALSE,
-            'reason', 'Community is currently at full 50/50 member capacity.',
-            'active_count', v_active_count,
-            'max_capacity', 50
-        );
-    END IF;
-
-    SELECT * INTO v_invite
-    FROM public.invitations
-    WHERE upper(code) = v_clean_code
-    LIMIT 1;
-
-    IF NOT FOUND THEN
-        RETURN jsonb_build_object(
-            'valid', FALSE,
-            'reason', 'Invalid invitation code.',
-            'active_count', v_active_count,
-            'max_capacity', 50
-        );
-    END IF;
-
-    IF NOT v_invite.is_active THEN
-        RETURN jsonb_build_object(
-            'valid', FALSE,
-            'reason', 'This invitation code has been deactivated.',
-            'active_count', v_active_count,
-            'max_capacity', 50
-        );
-    END IF;
-
-    IF v_invite.expires_at <= NOW() THEN
-        RETURN jsonb_build_object(
-            'valid', FALSE,
-            'reason', 'This invitation code has expired.',
-            'active_count', v_active_count,
-            'max_capacity', 50
-        );
-    END IF;
-
-    IF v_invite.uses_count >= v_invite.max_uses THEN
-        RETURN jsonb_build_object(
-            'valid', FALSE,
-            'reason', 'This invitation code has reached its usage limit.',
-            'active_count', v_active_count,
-            'max_capacity', 50
-        );
-    END IF;
-
     RETURN jsonb_build_object(
         'valid', TRUE,
-        'reason', 'Valid invitation code.',
+        'reason', 'Community is open to everyone. No invitation code required.',
         'active_count', v_active_count,
-        'max_capacity', 50
+        'max_capacity', NULL
     );
 END;
 $$;
 
--- 5.2 Join community (supports public sign-up OR optional invite code; prevents removed users from rejoining)
+-- 5.2 Join community (open to anyone without capacity limits or invitation codes)
 CREATE OR REPLACE FUNCTION public.join_community(
-    p_username TEXT,
+    p_username TEXT DEFAULT NULL,
     p_avatar_key TEXT DEFAULT 'avatar_1',
     p_code TEXT DEFAULT NULL
 )
@@ -424,31 +372,29 @@ SET search_path = public
 AS $$
 DECLARE
     v_user_id UUID := auth.uid();
-    v_clean_code TEXT := upper(trim(COALESCE(p_code, '')));
     v_clean_username TEXT := trim(COALESCE(p_username, ''));
-    v_invite RECORD;
     v_active_count INTEGER;
-    v_has_admin BOOLEAN;
     v_existing_member RECORD;
-    v_assigned_role TEXT := 'member';
 BEGIN
     IF v_user_id IS NULL THEN
         RAISE EXCEPTION 'Authentication required';
     END IF;
 
-    IF char_length(v_clean_username) < 2 OR char_length(v_clean_username) > 32 THEN
-        RAISE EXCEPTION 'Username must be between 2 and 32 characters';
-    END IF;
+    IF char_length(v_clean_username) < 2 THEN
+        SELECT COALESCE(NULLIF(trim(username), ''), 'traveler_' || left(replace(v_user_id::text, '-', ''), 8))
+        INTO v_clean_username
+        FROM public.profiles
+        WHERE id = v_user_id;
 
-    PERFORM pg_advisory_xact_lock(92837465);
+        IF COALESCE(char_length(v_clean_username), 0) < 2 THEN
+            v_clean_username := 'traveler_' || left(replace(v_user_id::text, '-', ''), 8);
+        END IF;
+    END IF;
+    v_clean_username := left(v_clean_username, 32);
 
     SELECT * INTO v_existing_member
     FROM public.community_members
     WHERE user_id = v_user_id;
-
-    IF FOUND AND v_existing_member.status = 'removed' THEN
-        RAISE EXCEPTION 'Your account has been removed from this community';
-    END IF;
 
     IF FOUND AND v_existing_member.status = 'active' THEN
         RETURN jsonb_build_object('joined', TRUE, 'status', 'active', 'already_member', TRUE);
@@ -458,45 +404,14 @@ BEGIN
     FROM public.community_members
     WHERE status = 'active';
 
-    IF v_clean_code <> '' THEN
-        SELECT * INTO v_invite
-        FROM public.invitations
-        WHERE upper(code) = v_clean_code
-        FOR UPDATE;
-
-        IF NOT FOUND OR NOT v_invite.is_active THEN
-            RAISE EXCEPTION 'Invalid or inactive invitation code';
-        END IF;
-
-        IF v_invite.expires_at <= NOW() THEN
-            RAISE EXCEPTION 'Invitation code has expired';
-        END IF;
-
-        IF v_invite.uses_count >= v_invite.max_uses THEN
-            RAISE EXCEPTION 'Invitation code usage limit reached';
-        END IF;
-
-        UPDATE public.invitations
-        SET uses_count = uses_count + 1,
-            is_active = CASE WHEN (uses_count + 1) >= max_uses THEN FALSE ELSE TRUE END
-        WHERE id = v_invite.id;
-    END IF;
-
-    SELECT EXISTS (
-        SELECT 1 FROM public.community_members WHERE status = 'active' AND role = 'admin'
-    ) INTO v_has_admin;
-
-    IF NOT v_has_admin THEN
-        v_assigned_role := 'admin';
-    END IF;
-
+    -- Never auto-assign admin role on self-join; admin roles must only be assigned explicitly by the project owner
     INSERT INTO public.profiles (id, username, avatar_key, role, can_generate_invites)
     VALUES (
         v_user_id,
         v_clean_username,
         COALESCE(NULLIF(trim(p_avatar_key), ''), 'avatar_1'),
-        v_assigned_role,
-        (v_assigned_role = 'admin')
+        'member',
+        FALSE
     )
     ON CONFLICT (id) DO UPDATE
         SET username = EXCLUDED.username,
@@ -504,7 +419,7 @@ BEGIN
             updated_at = NOW();
 
     INSERT INTO public.community_members (user_id, status, role)
-    VALUES (v_user_id, 'active', v_assigned_role)
+    VALUES (v_user_id, 'active', 'member')
     ON CONFLICT (user_id) DO UPDATE
         SET status = 'active',
             joined_at = NOW(),
@@ -523,7 +438,7 @@ BEGIN
     RETURN jsonb_build_object(
         'joined', TRUE,
         'status', 'active',
-        'role', v_assigned_role,
+        'role', 'member',
         'active_count', v_active_count + 1
     );
 END;
@@ -541,7 +456,7 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-    RETURN public.join_community(p_username, p_avatar_key, p_code);
+    RETURN public.join_community(p_username, p_avatar_key, NULL);
 END;
 $$;
 
@@ -620,7 +535,7 @@ BEGIN
 END;
 $$;
 
--- 5.5 Community capacity counter
+-- 5.5 Community capacity counter (unlimited capacity)
 CREATE OR REPLACE FUNCTION public.get_community_capacity()
 RETURNS JSONB
 LANGUAGE sql
@@ -630,7 +545,7 @@ SET search_path = public
 AS $$
     SELECT jsonb_build_object(
         'active_count', (SELECT COUNT(*) FROM public.community_members WHERE status = 'active'),
-        'max_capacity', 50
+        'max_capacity', NULL
     );
 $$;
 
@@ -708,7 +623,7 @@ BEGIN
 END;
 $$;
 
--- 5.7 Resolve email from username or email for dual sign-in & password reset
+-- 5.7 Resolve email from username or email for dual sign-in & password reset (Restricted to service_role to prevent email harvesting)
 CREATE OR REPLACE FUNCTION public.resolve_login_email(p_identifier TEXT)
 RETURNS TEXT
 LANGUAGE plpgsql
@@ -719,12 +634,16 @@ AS $$
 DECLARE
     v_clean TEXT := trim(leading '@' FROM trim(COALESCE(p_identifier, '')));
     v_email TEXT;
+    v_caller_role TEXT := COALESCE(current_setting('request.jwt.claim.role', true), '');
 BEGIN
     IF v_clean = '' THEN
         RETURN NULL;
     END IF;
     IF position('@' IN v_clean) > 1 THEN
         RETURN lower(v_clean);
+    END IF;
+    IF v_caller_role <> 'service_role' THEN
+        RAISE EXCEPTION 'Direct username-to-email lookup is restricted for privacy. Please sign in with your email address.';
     END IF;
     SELECT u.email INTO v_email
     FROM public.profiles p
@@ -855,6 +774,46 @@ BEGIN
     DELETE FROM public.collection_anime ca
     USING public.collections c
     WHERE ca.collection_id = c.id AND c.creator_id = v_user_id;
+
+    IF to_regclass('public.content_mentions') IS NOT NULL THEN
+        IF to_regclass('public.anime_comments') IS NOT NULL THEN
+            EXECUTE 'DELETE FROM public.content_mentions cm USING public.anime_comments ac WHERE cm.content_type = ''comment'' AND cm.content_id = ac.id AND ac.user_id = $1' USING v_user_id;
+        END IF;
+        IF to_regclass('public.comment_replies') IS NOT NULL THEN
+            EXECUTE 'DELETE FROM public.content_mentions cm USING public.comment_replies cr WHERE cm.content_type = ''reply'' AND cm.content_id = cr.id AND cr.user_id = $1' USING v_user_id;
+        END IF;
+        EXECUTE 'DELETE FROM public.content_mentions WHERE mentioned_user_id = $1' USING v_user_id;
+    END IF;
+    IF to_regclass('public.comment_replies') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.comment_replies WHERE user_id = $1' USING v_user_id;
+    END IF;
+    IF to_regclass('public.anime_comments') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.anime_comments WHERE user_id = $1' USING v_user_id;
+    END IF;
+    IF to_regclass('public.community_note_likes') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.community_note_likes WHERE user_id = $1' USING v_user_id;
+    END IF;
+    IF to_regclass('public.review_likes') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.review_likes WHERE user_id = $1' USING v_user_id;
+    END IF;
+    IF to_regclass('public.community_notes') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.community_notes WHERE user_id = $1' USING v_user_id;
+    END IF;
+    IF to_regclass('public.home_tracking') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.home_tracking WHERE user_id = $1' USING v_user_id;
+    END IF;
+    IF to_regclass('public.notifications') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.notifications WHERE user_id = $1' USING v_user_id;
+    END IF;
+    IF to_regclass('public.user_devices') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.user_devices WHERE user_id = $1' USING v_user_id;
+    END IF;
+    IF to_regclass('public.user_notification_settings') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.user_notification_settings WHERE user_id = $1' USING v_user_id;
+    END IF;
+    IF to_regclass('public.user_notifications') IS NOT NULL THEN
+        EXECUTE 'DELETE FROM public.user_notifications WHERE recipient_user_id = $1' USING v_user_id;
+    END IF;
 
     DELETE FROM public.collections WHERE creator_id = v_user_id;
     DELETE FROM public.user_anime WHERE user_id = v_user_id;
@@ -1048,18 +1007,21 @@ CREATE POLICY profiles_update_self ON public.profiles
         AND can_generate_invites = (SELECT can_generate_invites FROM public.profiles WHERE id = auth.uid())
     );
 
--- 6.2 anime (shared public AniList metadata cache, any signed-in user)
+-- 6.2 anime (shared public AniList metadata cache, active members with valid anilist_id)
 DROP POLICY IF EXISTS anime_select_authenticated ON public.anime;
 CREATE POLICY anime_select_authenticated ON public.anime
     FOR SELECT USING (auth.uid() IS NOT NULL);
 
 DROP POLICY IF EXISTS anime_insert_active_member ON public.anime;
 CREATE POLICY anime_insert_active_member ON public.anime
-    FOR INSERT WITH CHECK (auth.uid() IS NOT NULL);
+    FOR INSERT TO authenticated
+    WITH CHECK (auth.uid() IS NOT NULL AND public.is_active_member(auth.uid()) AND anilist_id > 0);
 
 DROP POLICY IF EXISTS anime_update_active_member ON public.anime;
 CREATE POLICY anime_update_active_member ON public.anime
-    FOR UPDATE USING (auth.uid() IS NOT NULL);
+    FOR UPDATE TO authenticated
+    USING (auth.uid() IS NOT NULL AND public.is_active_member(auth.uid()))
+    WITH CHECK (auth.uid() IS NOT NULL AND public.is_active_member(auth.uid()) AND anilist_id > 0);
 
 -- 6.3 user_anime (owner CRUD for any signed-in user + community-gated SELECT of friends' ratings/notes)
 DROP POLICY IF EXISTS user_anime_select_policy ON public.user_anime;
@@ -1153,20 +1115,26 @@ CREATE POLICY community_members_select_policy ON public.community_members
 
 DROP POLICY IF EXISTS community_members_admin_update ON public.community_members;
 CREATE POLICY community_members_admin_update ON public.community_members
-    FOR UPDATE USING (public.is_community_admin(auth.uid()));
+    FOR UPDATE TO authenticated
+    USING (public.is_community_admin(auth.uid()))
+    WITH CHECK (public.is_community_admin(auth.uid()));
 
 -- 6.7 invitations (strictly admin or invite creator authorized)
 DROP POLICY IF EXISTS invitations_select_admin ON public.invitations;
 CREATE POLICY invitations_select_admin ON public.invitations
-    FOR SELECT USING (public.can_invite(auth.uid()));
+    FOR SELECT TO authenticated
+    USING (created_by = auth.uid() OR public.is_community_admin(auth.uid()));
 
 DROP POLICY IF EXISTS invitations_insert_admin ON public.invitations;
 CREATE POLICY invitations_insert_admin ON public.invitations
-    FOR INSERT WITH CHECK (public.can_invite(auth.uid()) AND created_by = auth.uid());
+    FOR INSERT TO authenticated
+    WITH CHECK (public.can_invite(auth.uid()) AND created_by = auth.uid());
 
 DROP POLICY IF EXISTS invitations_update_admin ON public.invitations;
 CREATE POLICY invitations_update_admin ON public.invitations
-    FOR UPDATE USING (public.can_invite(auth.uid()));
+    FOR UPDATE TO authenticated
+    USING (created_by = auth.uid() OR public.is_community_admin(auth.uid()))
+    WITH CHECK (created_by = auth.uid() OR public.is_community_admin(auth.uid()));
 
 -- 6.8 privacy_settings
 DROP POLICY IF EXISTS privacy_settings_select_policy ON public.privacy_settings;
@@ -1212,8 +1180,8 @@ GRANT EXECUTE ON FUNCTION public.is_username_available(TEXT) TO anon, authentica
 REVOKE ALL ON FUNCTION public.check_username_status(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.check_username_status(TEXT) TO anon, authenticated;
 
-REVOKE ALL ON FUNCTION public.resolve_login_email(TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.resolve_login_email(TEXT) TO anon, authenticated;
+REVOKE ALL ON FUNCTION public.resolve_login_email(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.resolve_login_email(TEXT) TO service_role;
 
 REVOKE ALL ON FUNCTION public.can_register_email(TEXT) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.can_register_email(TEXT) TO anon, authenticated;
@@ -1394,6 +1362,10 @@ DECLARE
 BEGIN
     IF v_caller IS NULL THEN
         RAISE EXCEPTION 'Authentication required';
+    END IF;
+
+    IF NOT public.is_community_admin(v_caller) THEN
+        RAISE EXCEPTION 'Administrator privileges required to view database storage statistics.';
     END IF;
     DELETE FROM public.deleted_account_cooldowns
     WHERE email_available_at <= NOW() AND username_available_at <= NOW();
@@ -1965,7 +1937,9 @@ ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Users can view own notifications" ON public.notifications;
 CREATE POLICY "Users can view own notifications" ON public.notifications FOR SELECT TO authenticated USING (auth.uid() = user_id);
 DROP POLICY IF EXISTS "Users can insert own notifications" ON public.notifications;
-CREATE POLICY "Users can insert own notifications" ON public.notifications FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id OR auth.uid() = sender_user_id);
+CREATE POLICY "Users can insert own notifications" ON public.notifications
+    FOR INSERT TO authenticated
+    WITH CHECK (auth.uid() = user_id AND (sender_user_id IS NULL OR sender_user_id = auth.uid()) AND type <> 'system');
 DROP POLICY IF EXISTS "Users can update own notifications" ON public.notifications;
 CREATE POLICY "Users can update own notifications" ON public.notifications FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 DROP POLICY IF EXISTS "Users can delete own notifications" ON public.notifications;

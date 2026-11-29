@@ -135,7 +135,12 @@ CREATE POLICY comment_reply_threads_select_policy ON public.comment_reply_thread
 
 DROP POLICY IF EXISTS comment_reply_threads_insert_policy ON public.comment_reply_threads;
 CREATE POLICY comment_reply_threads_insert_policy ON public.comment_reply_threads
-    FOR INSERT WITH CHECK (auth.uid() IS NOT NULL);
+    FOR INSERT TO authenticated
+    WITH CHECK (
+        auth.uid() IS NOT NULL
+        AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid())
+        AND EXISTS (SELECT 1 FROM public.anime_comments c WHERE c.id = comment_id)
+    );
 
 -- comment_replies RLS
 DROP POLICY IF EXISTS comment_replies_select_policy ON public.comment_replies;

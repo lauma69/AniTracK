@@ -44,26 +44,49 @@ serve(async (req: Request) => {
     const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
+    const token = authHeader.replace("Bearer ", "").trim();
+    const isServiceRole = Boolean(supabaseServiceKey && token === supabaseServiceKey);
 
-    const { data: { user }, error: userError } = await userClient.auth.getUser();
-    if (userError || !user) {
-      return new Response(
-        JSON.stringify({ error: "Unauthorized: invalid or expired session token" }),
-        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    let callerUserId: string | null = null;
+    if (!isServiceRole) {
+      const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+        global: { headers: { Authorization: authHeader } },
+      });
+
+      const { data: { user }, error: userError } = await userClient.auth.getUser();
+      if (userError || !user) {
+        return new Response(
+          JSON.stringify({ error: "Unauthorized: invalid or expired session token" }),
+          { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      callerUserId = user.id;
     }
 
     const body: SendNotificationPayload = await req.json().catch(() => ({}));
-    const recipientUserId = (body.recipient_user_id ?? user.id).trim();
+    const recipientUserId = (body.recipient_user_id ?? callerUserId ?? "").trim();
     const title = (body.title ?? "").trim();
     const message = (body.message ?? "").trim();
     const type = (body.type ?? "message").trim().toLowerCase();
     const metadata = body.metadata && typeof body.metadata === "object" ? body.metadata : {};
     const dedupeKey = body.dedupe_key ? String(body.dedupe_key).trim() : null;
     const deliverRemotePush = body.deliver_remote_push !== false;
+
+    if (!recipientUserId) {
+      return new Response(
+        JSON.stringify({ error: "recipient_user_id is required" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Security check: Regular authenticated users can only trigger direct/test notifications to themselves.
+    // Cross-user notifications are created by database triggers or service_role background tasks.
+    if (!isServiceRole && recipientUserId !== callerUserId) {
+      return new Response(
+        JSON.stringify({ error: "Forbidden: cannot send direct notifications to another user's account" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     if (!title || title.length > 200) {
       return new Response(
@@ -170,14 +193,14 @@ serve(async (req: Request) => {
       .from("notifications")
       .insert({
         user_id: recipientUserId,
-        sender_user_id: user.id,
+        sender_user_id: callerUserId,
         title,
         message,
         type,
         is_read: false,
         metadata: {
           ...metadata,
-          sender_user_id: user.id,
+          sender_user_id: callerUserId,
         },
         dedupe_key: dedupeKey,
       })

@@ -271,7 +271,11 @@ DROP POLICY IF EXISTS "Users can insert own notifications" ON public.notificatio
 CREATE POLICY "Users can insert own notifications"
   ON public.notifications FOR INSERT
   TO authenticated
-  WITH CHECK (auth.uid() = user_id OR auth.uid() = sender_user_id);
+  WITH CHECK (
+    auth.uid() = user_id
+    AND (sender_user_id IS NULL OR sender_user_id = auth.uid())
+    AND type <> 'system'
+  );
 
 DROP POLICY IF EXISTS "Users can update own notifications" ON public.notifications;
 CREATE POLICY "Users can update own notifications"
@@ -535,6 +539,17 @@ DECLARE
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  IF NULLIF(trim(COALESCE(p_push_token, '')), '') IS NOT NULL THEN
+    IF lower(trim(COALESCE(p_push_provider, ''))) = 'wns'
+       AND trim(p_push_token) !~* '^https://[a-z0-9-]+\.notify\.windows\.com/' THEN
+      RAISE EXCEPTION 'Invalid WNS push_token: must be an https://*.notify.windows.com/ channel URI';
+    END IF;
+    IF lower(trim(COALESCE(p_push_provider, ''))) = 'apns'
+       AND trim(p_push_token) !~ '^[a-fA-F0-9]{64,200}$' THEN
+      RAISE EXCEPTION 'Invalid APNs push_token: must be a 64-200 character hex string';
+    END IF;
   END IF;
 
   INSERT INTO public.user_devices (

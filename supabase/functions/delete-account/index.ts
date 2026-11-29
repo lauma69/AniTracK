@@ -129,7 +129,7 @@ serve(async (req: Request) => {
       }
     }
 
-    // 6. Delete user-owned rows across all personal tables (preserving shared `public.anime` catalog)
+    // 6. Delete user-owned rows across all personal & community tables (preserving shared `public.anime` catalog)
     const { data: userCollections } = await adminClient
       .from("collections")
       .select("id")
@@ -140,6 +140,40 @@ serve(async (req: Request) => {
       await adminClient.from("collection_anime").delete().in("collection_id", collectionIds);
     }
 
+    // Purge content_mentions referencing the user or authored by the user's comments/replies
+    const { data: userComments } = await adminClient
+      .from("anime_comments")
+      .select("id")
+      .eq("user_id", userId);
+    if (userComments && userComments.length > 0) {
+      const commentIds = userComments.map((c) => c.id);
+      await adminClient
+        .from("content_mentions")
+        .delete()
+        .eq("content_type", "comment")
+        .in("content_id", commentIds);
+    }
+
+    const { data: userReplies } = await adminClient
+      .from("comment_replies")
+      .select("id")
+      .eq("user_id", userId);
+    if (userReplies && userReplies.length > 0) {
+      const replyIds = userReplies.map((r) => r.id);
+      await adminClient
+        .from("content_mentions")
+        .delete()
+        .eq("content_type", "reply")
+        .in("content_id", replyIds);
+    }
+
+    await adminClient.from("content_mentions").delete().eq("mentioned_user_id", userId);
+    await adminClient.from("comment_replies").delete().eq("user_id", userId);
+    await adminClient.from("anime_comments").delete().eq("user_id", userId);
+    await adminClient.from("community_note_likes").delete().eq("user_id", userId);
+    await adminClient.from("review_likes").delete().eq("user_id", userId);
+    await adminClient.from("community_notes").delete().eq("user_id", userId);
+    await adminClient.from("home_tracking").delete().eq("user_id", userId);
     await adminClient.from("collections").delete().eq("creator_id", userId);
     await adminClient.from("user_anime").delete().eq("user_id", userId);
     await adminClient.from("privacy_settings").delete().eq("user_id", userId);

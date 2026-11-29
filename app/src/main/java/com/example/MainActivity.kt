@@ -376,11 +376,16 @@ class MainActivity : ComponentActivity() {
                             confirmButton = {
                                 Button(
                                     onClick = {
-                                        val targetUrl = updateInfo.downloadUrl.ifBlank {
-                                            "https://play.google.com/store/apps/details?id=$packageName"
-                                        }
+                                        val fallbackStoreUrl = "https://play.google.com/store/apps/details?id=$packageName"
+                                        val rawUrl = updateInfo.downloadUrl.trim().ifBlank { fallbackStoreUrl }
                                         runCatching {
-                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                                            val parsedUri = Uri.parse(rawUrl)
+                                            val safeUri = if (parsedUri.scheme?.lowercase() == "https" && !parsedUri.host.isNullOrBlank()) {
+                                                parsedUri
+                                            } else {
+                                                Uri.parse(fallbackStoreUrl)
+                                            }
+                                            startActivity(Intent(Intent.ACTION_VIEW, safeUri))
                                         }
                                         if (!updateInfo.isMandatory) {
                                             viewModel.dismissUpdatePrompt()

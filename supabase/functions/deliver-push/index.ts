@@ -216,13 +216,22 @@ async function sendMacOsApnsPush(
     };
   }
 
+  const rawToken = (device.push_token ?? "").trim();
+  if (!/^[a-fA-F0-9]{64,200}$/.test(rawToken)) {
+    return {
+      delivered: false,
+      invalidToken: true,
+      error: "Invalid APNs device token format",
+    };
+  }
+
   const jwt = await getApnsProviderJwt(keyId, teamId, privateKey);
   const host =
     apnsEnv === "sandbox" || apnsEnv === "development"
       ? "https://api.sandbox.push.apple.com"
       : "https://api.push.apple.com";
 
-  const response = await fetch(`${host}/3/device/${device.push_token}`, {
+  const response = await fetch(`${host}/3/device/${rawToken}`, {
     method: "POST",
     headers: {
       authorization: `bearer ${jwt}`,
@@ -293,6 +302,28 @@ async function sendWindowsWnsPush(
     };
   }
 
+  // Prevent SSRF & WNS OAuth Bearer token leakage: verify push_token is a strict HTTPS *.notify.windows.com URL
+  let validatedWnsUrl: URL;
+  try {
+    validatedWnsUrl = new URL((device.push_token ?? "").trim());
+  } catch {
+    return {
+      delivered: false,
+      invalidToken: true,
+      error: "Invalid WNS channel URI format",
+    };
+  }
+  if (
+    validatedWnsUrl.protocol !== "https:" ||
+    !/^[a-z0-9-]+\.notify\.windows\.com$/i.test(validatedWnsUrl.hostname)
+  ) {
+    return {
+      delivered: false,
+      invalidToken: true,
+      error: "Disallowed WNS channel URI host (must be https://*.notify.windows.com)",
+    };
+  }
+
   const tokenResp = await fetch("https://login.live.com/accesstoken.srf", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -332,7 +363,7 @@ async function sendWindowsWnsPush(
   </visual>
 </toast>`;
 
-  const wnsResp = await fetch(device.push_token!, {
+  const wnsResp = await fetch(validatedWnsUrl.toString(), {
     method: "POST",
     headers: {
       Authorization: `Bearer ${wnsAccessToken}`,
@@ -406,7 +437,16 @@ serve(async (req: Request) => {
     }
 
     const body: DeliverPushPayload = await req.json().catch(() => ({}));
-    const targetUserId = (body.user_id ?? authorizedUserId ?? "").trim();
+    const requestedUserId = (body.user_id ?? "").trim();
+
+    if (!isServiceRole && requestedUserId && requestedUserId !== authorizedUserId) {
+      return new Response(
+        JSON.stringify({ error: "Forbidden: cannot trigger push delivery for another user" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const targetUserId = isServiceRole ? requestedUserId : (authorizedUserId ?? "");
     const notificationId = (body.notification_id ?? crypto.randomUUID()).trim();
     const title = (body.title ?? "Anime Universe").trim();
     const message = (body.message ?? "You have a new notification.").trim();

@@ -766,6 +766,10 @@ BEGIN
         RAISE EXCEPTION 'Authentication required';
     END IF;
 
+    IF NOT public.is_community_admin(v_caller) THEN
+        RAISE EXCEPTION 'Administrator privileges required to view database storage statistics.';
+    END IF;
+
     IF to_regclass('public.deleted_account_cooldowns') IS NOT NULL THEN
         EXECUTE 'DELETE FROM public.deleted_account_cooldowns WHERE email_available_at <= NOW() AND username_available_at <= NOW()';
     END IF;

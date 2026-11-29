@@ -28,6 +28,15 @@ function reconstructVault(s0, s1, s2, len, seedByte) {
   return new TextDecoder().decode(bytes);
 }
 
+const ALLOWED_PROXY_METHODS = new Set(['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'HEAD']);
+const ALLOWED_GEMINI_MODELS = new Set([
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
+  'gemini-2.0-flash',
+  'gemini-1.5-flash',
+  'gemini-1.5-pro'
+]);
+
 async function handleSupabaseProxy(request, env) {
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
@@ -37,14 +46,41 @@ async function handleSupabaseProxy(request, env) {
     const supabaseKey = ((env && env.SUPABASE_ANON_KEY) || reconstructVault(K0, K1, K2, 46, 0x6b)).trim();
 
     const reqBody = await request.json();
-    const path = String(reqBody.path || '');
-    const method = String(reqBody.method || 'GET').toUpperCase();
-    const accessToken = reqBody.accessToken || '';
-    const prefer = reqBody.prefer || '';
+    const path = String(reqBody.path || '').trim();
+    const method = String(reqBody.method || 'GET').toUpperCase().trim();
+    const accessToken = String(reqBody.accessToken || '').replace(/[\r\n]/g, '').trim();
+    const prefer = String(reqBody.prefer || '').replace(/[\r\n]/g, '').trim();
     const payload = reqBody.body;
 
-    if (!path.startsWith('/auth/v1/') && !path.startsWith('/rest/v1/') && !path.startsWith('/functions/v1/')) {
+    if (!ALLOWED_PROXY_METHODS.has(method)) {
+      return new Response(JSON.stringify({ error: 'Disallowed HTTP method' }), {
+        status: 400,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+      });
+    }
+
+    if (
+      (!path.startsWith('/auth/v1/') && !path.startsWith('/rest/v1/') && !path.startsWith('/functions/v1/')) ||
+      path.startsWith('//') ||
+      path.includes('..') ||
+      path.includes('\\') ||
+      /[\r\n\0]/.test(path)
+    ) {
       return new Response(JSON.stringify({ error: 'Disallowed Supabase endpoint path' }), {
+        status: 400,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+      });
+    }
+
+    const baseOriginUrl = new URL(supabaseUrl);
+    const targetUrl = new URL(path, supabaseUrl);
+    if (
+      targetUrl.origin !== baseOriginUrl.origin ||
+      (!targetUrl.pathname.startsWith('/auth/v1/') &&
+        !targetUrl.pathname.startsWith('/rest/v1/') &&
+        !targetUrl.pathname.startsWith('/functions/v1/'))
+    ) {
+      return new Response(JSON.stringify({ error: 'Invalid normalized Supabase endpoint path' }), {
         status: 400,
         headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
       });
@@ -62,7 +98,7 @@ async function handleSupabaseProxy(request, env) {
       fetchInit.body = typeof payload === 'string' ? payload : JSON.stringify(payload);
     }
 
-    const upstream = await fetch(`${supabaseUrl}${path}`, fetchInit);
+    const upstream = await fetch(targetUrl.toString(), fetchInit);
     const text = await upstream.text();
     return new Response(text || '{}', {
       status: upstream.status,
@@ -88,13 +124,27 @@ async function handleGeminiProxy(request, env) {
         headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
       });
     }
-    const body = await request.json();
-    const model = body.model || 'gemini-2.5-flash';
-    const contents = body.contents || (body.prompt ? [{ role: 'user', parts: [{ text: String(body.prompt) }] }] : []);
+    const rawBodyText = await request.text();
+    if (rawBodyText.length > 65536) {
+      return new Response(JSON.stringify({ error: 'Request payload exceeds maximum allowed size (64 KB).' }), {
+        status: 413,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+      });
+    }
+    const body = rawBodyText ? JSON.parse(rawBodyText) : {};
+    const requestedModel = String(body.model || 'gemini-2.5-flash').trim();
+    if (!ALLOWED_GEMINI_MODELS.has(requestedModel)) {
+      return new Response(JSON.stringify({ error: 'Disallowed or unsupported Gemini model identifier.' }), {
+        status: 400,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+      });
+    }
+    const model = requestedModel;
+    const contents = body.contents || (body.prompt ? [{ role: 'user', parts: [{ text: String(body.prompt).slice(0, 16000) }] }] : []);
     const payload = { contents };
     if (body.systemInstruction) {
       payload.systemInstruction = typeof body.systemInstruction === 'string'
-        ? { parts: [{ text: body.systemInstruction }] }
+        ? { parts: [{ text: body.systemInstruction.slice(0, 4000) }] }
         : body.systemInstruction;
     }
     if (body.generationConfig) payload.generationConfig = body.generationConfig;

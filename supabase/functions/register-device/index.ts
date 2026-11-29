@@ -112,6 +112,40 @@ serve(async (req: Request) => {
       );
     }
 
+    if (pushToken) {
+      if (pushToken.length > 2048) {
+        return new Response(
+          JSON.stringify({ error: "Invalid push_token: exceeds maximum length" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+      if (pushProvider === "wns") {
+        let parsedWns: URL;
+        try {
+          parsedWns = new URL(pushToken);
+        } catch {
+          return new Response(
+            JSON.stringify({ error: "Invalid WNS push_token: must be a valid URL" }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+        if (
+          parsedWns.protocol !== "https:" ||
+          !/^[a-z0-9-]+\.notify\.windows\.com$/i.test(parsedWns.hostname)
+        ) {
+          return new Response(
+            JSON.stringify({ error: "Invalid WNS push_token: hostname must be https://*.notify.windows.com" }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+      } else if (pushProvider === "apns" && !/^[a-fA-F0-9]{64,200}$/.test(pushToken)) {
+        return new Response(
+          JSON.stringify({ error: "Invalid APNs push_token: must be a 64–200 character hex token" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    }
+
     const adminClient = createClient(supabaseUrl, supabaseServiceKey);
 
     // If this push token was previously claimed by another user on the same device, detach it first

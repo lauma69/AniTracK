@@ -33,6 +33,8 @@ export async function onRequestOptions() {
   return new Response(null, { status: 204, headers: CORS_HEADERS });
 }
 
+const ALLOWED_PROXY_METHODS = new Set(['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'HEAD']);
+
 export async function onRequestPost(context) {
   try {
     const supabaseUrl = (
@@ -46,14 +48,41 @@ export async function onRequestPost(context) {
     ).trim();
 
     const reqBody = await context.request.json();
-    const path = String(reqBody.path || '');
-    const method = String(reqBody.method || 'GET').toUpperCase();
-    const accessToken = reqBody.accessToken || '';
-    const prefer = reqBody.prefer || '';
+    const path = String(reqBody.path || '').trim();
+    const method = String(reqBody.method || 'GET').toUpperCase().trim();
+    const accessToken = String(reqBody.accessToken || '').replace(/[\r\n]/g, '').trim();
+    const prefer = String(reqBody.prefer || '').replace(/[\r\n]/g, '').trim();
     const payload = reqBody.body;
 
-    if (!path.startsWith('/auth/v1/') && !path.startsWith('/rest/v1/') && !path.startsWith('/functions/v1/')) {
+    if (!ALLOWED_PROXY_METHODS.has(method)) {
+      return new Response(JSON.stringify({ error: 'Disallowed HTTP method' }), {
+        status: 400,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+      });
+    }
+
+    if (
+      (!path.startsWith('/auth/v1/') && !path.startsWith('/rest/v1/') && !path.startsWith('/functions/v1/')) ||
+      path.startsWith('//') ||
+      path.includes('..') ||
+      path.includes('\\') ||
+      /[\r\n\0]/.test(path)
+    ) {
       return new Response(JSON.stringify({ error: 'Disallowed Supabase endpoint path' }), {
+        status: 400,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+      });
+    }
+
+    const baseOriginUrl = new URL(supabaseUrl);
+    const targetUrl = new URL(path, supabaseUrl);
+    if (
+      targetUrl.origin !== baseOriginUrl.origin ||
+      (!targetUrl.pathname.startsWith('/auth/v1/') &&
+        !targetUrl.pathname.startsWith('/rest/v1/') &&
+        !targetUrl.pathname.startsWith('/functions/v1/'))
+    ) {
+      return new Response(JSON.stringify({ error: 'Invalid normalized Supabase endpoint path' }), {
         status: 400,
         headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
       });
@@ -73,7 +102,7 @@ export async function onRequestPost(context) {
       fetchInit.body = typeof payload === 'string' ? payload : JSON.stringify(payload);
     }
 
-    const upstream = await fetch(`${supabaseUrl}${path}`, fetchInit);
+    const upstream = await fetch(targetUrl.toString(), fetchInit);
     const text = await upstream.text();
 
     return new Response(text || '{}', {

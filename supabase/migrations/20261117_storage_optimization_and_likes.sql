@@ -213,6 +213,10 @@ BEGIN
         RAISE EXCEPTION 'Authentication required';
     END IF;
 
+    IF NOT public.is_community_admin(v_caller) THEN
+        RAISE EXCEPTION 'Administrator privileges required to view database storage statistics.';
+    END IF;
+
     -- Safe Retention Cleanup: purge expired cooldowns and expired 0-use invitations
     DELETE FROM public.deleted_account_cooldowns
     WHERE email_available_at <= NOW() AND username_available_at <= NOW();
