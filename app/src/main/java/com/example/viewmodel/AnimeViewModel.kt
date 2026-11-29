@@ -2001,9 +2001,10 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
                 filters.country != "ALL" -> filters.country
                 else -> null
             }
+            val selectedGenresList = filters.selectedGenres.toList()
             val res = metadataProvider.searchCatalog(
                 query = _searchQuery.value,
-                genre = filters.selectedGenres.firstOrNull(),
+                genre = selectedGenresList.firstOrNull(),
                 season = filters.season,
                 seasonYear = filters.yearFrom,
                 status = filters.status,
@@ -2012,10 +2013,20 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
                 sort = filters.sortBy,
                 page = currentDiscoverPage,
                 perPage = 24,
-                isAdult = isAdultQuery
+                isAdult = isAdultQuery,
+                genres = selectedGenresList
             )
             res.onSuccess { (mediaList, hasNext) ->
-                val entities = mediaList.map { media ->
+                val countGenreHits: (com.example.data.local.AnimeEntity) -> Int = { entity ->
+                    if (selectedGenresList.isEmpty()) {
+                        0
+                    } else {
+                        selectedGenresList.count { g ->
+                            AniListMetadataProvider.matchesSelectedGenreOrTag(entity.genres, g)
+                        }
+                    }
+                }
+                val filteredEntities = mediaList.map { media ->
                     val existing = repository.getAnimeByIdSync(media.id)
                     AniListMetadataProvider.mapMediaToEntity(
                         if (isAdultQuery && media.isAdult != true) media.copy(isAdult = true) else media,
@@ -2023,10 +2034,13 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }.filter { entity ->
                     val ratingOk = if (effectiveSafeMode) !entity.isAdult else entity.isAdult
-                    val multiGenreOk = filters.selectedGenres.isEmpty() || filters.selectedGenres.all { g ->
-                        entity.genres.contains(g, ignoreCase = true)
-                    }
-                    ratingOk && multiGenreOk
+                    val genreOk = selectedGenresList.isEmpty() || countGenreHits(entity) >= 1
+                    ratingOk && genreOk
+                }
+                val entities = if (selectedGenresList.size > 1 && filteredEntities.size > 1) {
+                    filteredEntities.sortedByDescending { countGenreHits(it) }
+                } else {
+                    filteredEntities
                 }
                 repository.upsertCatalogItems(entities)
                 hasNextDiscoverPage = hasNext

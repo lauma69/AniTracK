@@ -98,10 +98,108 @@ import com.example.viewmodel.DiscoverFilterState
 import java.time.LocalDate
 import java.time.Year
 
-private val ANILIST_GENRES = listOf(
-    "Action", "Adventure", "Comedy", "Drama", "Fantasy",
-    "Horror", "Mystery", "Psychological", "Romance", "Sci-Fi",
-    "Slice of Life", "Sports", "Supernatural", "Thriller"
+private data class DiscoverGenreCategory(
+    val id: String,
+    val label: String,
+    val genres: List<String>
+)
+
+private val DISCOVER_GENRE_CATEGORIES = listOf(
+    DiscoverGenreCategory(
+        id = "core",
+        label = "Core Genres",
+        genres = listOf(
+            "Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy",
+            "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological",
+            "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"
+        )
+    ),
+    DiscoverGenreCategory(
+        id = "fantasy",
+        label = "Fantasy, Isekai & Cultivation",
+        genres = listOf(
+            "Isekai", "Cultivation", "Reincarnation", "Magic", "Dark Fantasy", "Urban Fantasy",
+            "Mythology", "Demons", "Gods", "Dragons", "Dungeon", "Vampire", "Werewolf",
+            "Witches", "Elves", "Ghost", "Youkai", "Kaiju & Monsters", "Zombie",
+            "Fairy Tale", "Alchemy", "Necromancy", "Angels", "Goblin", "Monster Girl"
+        )
+    ),
+    DiscoverGenreCategory(
+        id = "action",
+        label = "Action & Martial Arts",
+        genres = listOf(
+            "Martial Arts", "Swordplay", "Super Power", "Superheroes", "Samurai", "Ninja",
+            "Military", "War", "Guns", "Battle Royale", "Assassins", "Espionage",
+            "Pirates", "Fugitive", "Archery", "Fencing"
+        )
+    ),
+    DiscoverGenreCategory(
+        id = "scifi",
+        label = "Sci-Fi, Cyberpunk & Tech",
+        genres = listOf(
+            "Cyberpunk", "Steampunk", "Space", "Space Opera", "Time Travel", "Post-Apocalyptic",
+            "Dystopian", "Artificial Intelligence", "Robots", "Super Robot", "Real Robot",
+            "Virtual World", "Video Games", "Clone", "Cyborg", "Augmented Reality"
+        )
+    ),
+    DiscoverGenreCategory(
+        id = "mystery",
+        label = "Mystery, Crime & Survival",
+        genres = listOf(
+            "Survival", "Death Game", "Revenge", "Detective", "Crime", "Mafia",
+            "Yakuza", "Gangs", "Conspiracy", "Politics", "Police", "Prison",
+            "Terrorism", "Heist"
+        )
+    ),
+    DiscoverGenreCategory(
+        id = "romance",
+        label = "Romance, Drama & Relationships",
+        genres = listOf(
+            "Harem", "Reverse Harem", "Love Triangle", "Unrequited Love", "Office Romance",
+            "Arranged Marriage", "Cohabitation", "Boys Love (BL)", "Girls Love (Yuri)",
+            "Tsundere", "Yandere", "Kuudere", "Coming of Age", "Tragedy", "Family Life",
+            "Amnesia", "Rehabilitation"
+        )
+    ),
+    DiscoverGenreCategory(
+        id = "life",
+        label = "School, Life & Setting",
+        genres = listOf(
+            "School", "School Club", "College", "Work", "Idol", "Band",
+            "Food & Cooking", "Medical", "Historical", "Travel", "Outdoor",
+            "Camping", "Animals & Pets", "Iyashikei (Healing)", "Rural", "Agriculture"
+        )
+    ),
+    DiscoverGenreCategory(
+        id = "demographics",
+        label = "Demographics & Tone",
+        genres = listOf(
+            "Shounen", "Seinen", "Shoujo", "Josei", "Anti-Hero", "Villainess",
+            "Parody", "Satire", "Slapstick", "Surreal Comedy", "Cute Girls Doing Cute Things",
+            "Philosophical", "Noir", "Gore", "Cosmic Horror", "Body Horror"
+        )
+    ),
+    DiscoverGenreCategory(
+        id = "sports",
+        label = "Sports, Games & Arts",
+        genres = listOf(
+            "E-Sports", "Boxing", "Basketball", "Baseball", "Football", "Tennis",
+            "Volleyball", "Cycling", "Swimming", "Motorsports", "Ice Skating",
+            "Card Battle", "Gambling", "Board Game", "Shogi", "Mahjong",
+            "Drawing", "Acting", "Photography", "Fashion"
+        )
+    )
+)
+
+private val ANILIST_GENRES: List<String> =
+    DISCOVER_GENRE_CATEGORIES.flatMap { it.genres }.distinct()
+
+private val DISCOVER_QUICK_GENRES: List<String> = listOf(
+    "Action", "Adventure", "Fantasy", "Isekai", "Cultivation", "Romance", "Comedy",
+    "Drama", "Sci-Fi", "Martial Arts", "Supernatural", "Mystery", "Thriller", "Horror",
+    "Psychological", "Slice of Life", "Sports", "Mecha", "Cyberpunk", "Time Travel",
+    "Reincarnation", "Magic", "Dark Fantasy", "Revenge", "Survival", "Vampire",
+    "Samurai", "Super Power", "School", "Shounen", "Seinen", "Music", "Ecchi"
 )
 
 private val SORT_OPTIONS = listOf(
@@ -395,6 +493,9 @@ fun DiscoverScreen(
                     }
 
                     // Genre Pills
+                    val quickGenrePills = remember(filterState.selectedGenres) {
+                        (filterState.selectedGenres.toList() + DISCOVER_QUICK_GENRES).distinct()
+                    }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         item(key = "genre_all") {
                             GenreFilterPill(
@@ -403,15 +504,22 @@ fun DiscoverScreen(
                                 onClick = { viewModel.updateFilterState(filterState.copy(selectedGenres = emptySet())) }
                             )
                         }
-                        items(ANILIST_GENRES.take(10), key = { it }) { genre ->
+                        items(quickGenrePills, key = { it }) { genre ->
                             val selected = filterState.selectedGenres.contains(genre)
                             GenreFilterPill(
                                 label = genre,
                                 selected = selected,
                                 onClick = {
-                                    val next = if (selected) filterState.selectedGenres - genre else setOf(genre)
+                                    val next = if (selected) filterState.selectedGenres - genre else filterState.selectedGenres + genre
                                     viewModel.updateFilterState(filterState.copy(selectedGenres = next))
                                 }
+                            )
+                        }
+                        item(key = "genre_more_all") {
+                            GenreFilterPill(
+                                label = "+ All ${ANILIST_GENRES.size} Genres",
+                                selected = showFilterSheet,
+                                onClick = { showFilterSheet = true }
                             )
                         }
                     }
@@ -909,25 +1017,12 @@ private fun DiscoverFilterTabPanel(
             }
 
             if (activeSubTab == "ALL" || activeSubTab == "GENRES") {
-                Text("GENRES", style = MicroUpperLabel, color = colors.accentPrimary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                    ANILIST_GENRES.forEach { genre ->
-                        val selected = current.selectedGenres.contains(genre)
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                val next = if (selected) current.selectedGenres - genre else current.selectedGenres + genre
-                                onUpdateFilterState(current.copy(selectedGenres = next))
-                            },
-                            shape = CircleShape,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.accentPrimary.copy(alpha = 0.2f),
-                                selectedLabelColor = colors.highlight
-                            ),
-                            label = { Text(genre) }
-                        )
+                DiscoverGenreFilterSection(
+                    selectedGenres = current.selectedGenres,
+                    onUpdateSelectedGenres = { next ->
+                        onUpdateFilterState(current.copy(selectedGenres = next))
                     }
-                }
+                )
             }
 
             AppPrimaryButton(
@@ -1097,25 +1192,12 @@ private fun DiscoverFilterBottomSheet(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Text("GENRES", style = MicroUpperLabel, color = colors.accentPrimary)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs), verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                ANILIST_GENRES.forEach { genre ->
-                    val selected = draft.selectedGenres.contains(genre)
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            val next = if (selected) draft.selectedGenres - genre else draft.selectedGenres + genre
-                            draft = draft.copy(selectedGenres = next)
-                        },
-                        shape = CircleShape,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = colors.accentPrimary.copy(alpha = 0.2f),
-                            selectedLabelColor = colors.highlight
-                        ),
-                        label = { Text(genre) }
-                    )
+            DiscoverGenreFilterSection(
+                selectedGenres = draft.selectedGenres,
+                onUpdateSelectedGenres = { next ->
+                    draft = draft.copy(selectedGenres = next)
                 }
-            }
+            )
 
             AppCard(shape = RoundedCornerShape(22.dp)) {
                 Row(
@@ -1140,3 +1222,132 @@ private fun DiscoverFilterBottomSheet(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun DiscoverGenreFilterSection(
+    selectedGenres: Set<String>,
+    onUpdateSelectedGenres: (Set<String>) -> Unit
+) {
+    val colors = AppTheme.colors
+    var selectedCategoryId by remember { mutableStateOf("all") }
+    var genreSearchQuery by remember { mutableStateOf("") }
+
+    val trimmedQuery = genreSearchQuery.trim()
+    val visibleGenres = remember(selectedCategoryId, trimmedQuery) {
+        if (trimmedQuery.isNotEmpty()) {
+            ANILIST_GENRES.filter { it.contains(trimmedQuery, ignoreCase = true) }
+        } else if (selectedCategoryId == "all") {
+            ANILIST_GENRES
+        } else {
+            DISCOVER_GENRE_CATEGORIES.firstOrNull { it.id == selectedCategoryId }?.genres ?: ANILIST_GENRES
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "GENRES, SUBGENRES & THEMES (${ANILIST_GENRES.size})",
+                style = MicroUpperLabel,
+                color = colors.accentPrimary
+            )
+            if (selectedGenres.isNotEmpty()) {
+                TextButton(
+                    onClick = { onUpdateSelectedGenres(emptySet()) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "Clear (${selectedGenres.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.accentPrimary
+                    )
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = genreSearchQuery,
+            onValueChange = { genreSearchQuery = it },
+            label = { Text("Search ${ANILIST_GENRES.size}+ genres & themes (e.g. Isekai, Cultivation)") },
+            singleLine = true,
+            shape = RoundedCornerShape(18.dp),
+            trailingIcon = {
+                if (genreSearchQuery.isNotEmpty()) {
+                    TextButton(
+                        onClick = { genreSearchQuery = "" },
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Text("✕", color = colors.textSecondary)
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (trimmedQuery.isEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item(key = "cat_all") {
+                    FilterChip(
+                        selected = selectedCategoryId == "all",
+                        onClick = { selectedCategoryId = "all" },
+                        shape = CircleShape,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = colors.accentPrimary.copy(alpha = 0.22f),
+                            selectedLabelColor = colors.highlight
+                        ),
+                        label = { Text("All (${ANILIST_GENRES.size})") }
+                    )
+                }
+                items(DISCOVER_GENRE_CATEGORIES, key = { it.id }) { category ->
+                    FilterChip(
+                        selected = selectedCategoryId == category.id,
+                        onClick = { selectedCategoryId = category.id },
+                        shape = CircleShape,
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = colors.accentPrimary.copy(alpha = 0.22f),
+                            selectedLabelColor = colors.highlight
+                        ),
+                        label = { Text("${category.label} (${category.genres.size})") }
+                    )
+                }
+            }
+        }
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)
+        ) {
+            FilterChip(
+                selected = selectedGenres.isEmpty(),
+                onClick = { onUpdateSelectedGenres(emptySet()) },
+                shape = CircleShape,
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = colors.accentPrimary.copy(alpha = 0.2f),
+                    selectedLabelColor = colors.highlight
+                ),
+                label = { Text("All Genres") }
+            )
+            visibleGenres.forEach { genre ->
+                val selected = selectedGenres.contains(genre)
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        val next = if (selected) selectedGenres - genre else selectedGenres + genre
+                        onUpdateSelectedGenres(next)
+                    },
+                    shape = CircleShape,
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = colors.accentPrimary.copy(alpha = 0.2f),
+                        selectedLabelColor = colors.highlight
+                    ),
+                    label = { Text(genre) }
+                )
+            }
+        }
+    }
+}
+

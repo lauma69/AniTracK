@@ -91,6 +91,7 @@ data class AniListMedia(
     val episodes: Int? = null,
     val duration: Int? = null,
     val genres: List<String>? = emptyList(),
+    val tags: List<AniListMediaTag>? = emptyList(),
     val isAdult: Boolean? = null,
     val averageScore: Int? = null,
     val popularity: Int? = null,
@@ -106,6 +107,12 @@ data class AniListMedia(
     val characters: AniListCharacterConnection? = null,
     val relations: AniListRelationsConnection? = null,
     val recommendations: AniListRecommendationsConnection? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class AniListMediaTag(
+    val name: String? = null,
+    val isAdult: Boolean? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -209,7 +216,9 @@ interface AnimeMetadataProvider {
         sort: String,
         page: Int,
         perPage: Int,
-        isAdult: Boolean = false
+        isAdult: Boolean = false,
+        genres: List<String>? = null,
+        tags: List<String>? = null
     ): Result<Pair<List<AniListMedia>, Boolean>>
 
     suspend fun getTrendingAnime(page: Int = 1, perPage: Int = 20): Result<List<AniListMedia>>
@@ -285,7 +294,10 @@ object AniListQueries {
         hasStatus: Boolean,
         hasFormat: Boolean = false,
         hasCountryOfOrigin: Boolean = false,
-        hasIsAdult: Boolean = true
+        hasIsAdult: Boolean = true,
+        hasGenres: Boolean = false,
+        hasTag: Boolean = false,
+        hasTags: Boolean = false
     ): String {
         val queryArgs = mutableListOf("\$page: Int", "\$perPage: Int", "\$sort: [MediaSort]")
         val mediaArgs = mutableListOf("type: ANIME", "sort: \$sort")
@@ -301,6 +313,18 @@ object AniListQueries {
         if (hasGenre) {
             queryArgs.add("\$genre: String")
             mediaArgs.add("genre: \$genre")
+        }
+        if (hasGenres) {
+            queryArgs.add("\$genres: [String]")
+            mediaArgs.add("genre_in: \$genres")
+        }
+        if (hasTag) {
+            queryArgs.add("\$tag: String")
+            mediaArgs.add("tag: \$tag")
+        }
+        if (hasTags) {
+            queryArgs.add("\$tags: [String]")
+            mediaArgs.add("tag_in: \$tags")
         }
         if (hasSeason) {
             queryArgs.add("\$season: MediaSeason")
@@ -351,6 +375,10 @@ object AniListQueries {
                   episodes
                   duration
                   genres
+                  tags {
+                    name
+                    isAdult
+                  }
                   isAdult
                   averageScore
                   popularity
@@ -393,7 +421,10 @@ object AniListQueries {
         hasStatus: Boolean,
         hasFormat: Boolean = false,
         hasCountryOfOrigin: Boolean = false,
-        hasIsAdult: Boolean = true
+        hasIsAdult: Boolean = true,
+        hasGenres: Boolean = false,
+        hasTag: Boolean = false,
+        hasTags: Boolean = false
     ): String {
         val clampedAliases = aliasCount.coerceIn(0, 2)
         val queryArgs = mutableListOf(
@@ -411,6 +442,18 @@ object AniListQueries {
         if (hasGenre) {
             queryArgs.add("\$genre: String")
             sharedFilterArgs.add("genre: \$genre")
+        }
+        if (hasGenres) {
+            queryArgs.add("\$genres: [String]")
+            sharedFilterArgs.add("genre_in: \$genres")
+        }
+        if (hasTag) {
+            queryArgs.add("\$tag: String")
+            sharedFilterArgs.add("tag: \$tag")
+        }
+        if (hasTags) {
+            queryArgs.add("\$tags: [String]")
+            sharedFilterArgs.add("tag_in: \$tags")
         }
         if (hasSeason) {
             queryArgs.add("\$season: MediaSeason")
@@ -455,6 +498,10 @@ object AniListQueries {
                   episodes
                   duration
                   genres
+                  tags {
+                    name
+                    isAdult
+                  }
                   isAdult
                   averageScore
                   popularity

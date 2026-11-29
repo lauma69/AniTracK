@@ -219,11 +219,24 @@ class AniListMetadataProvider(
         sort: String,
         page: Int,
         perPage: Int,
-        isAdult: Boolean
+        isAdult: Boolean,
+        genres: List<String>?,
+        tags: List<String>?
     ): Result<Pair<List<AniListMedia>, Boolean>> = withContext(Dispatchers.IO) {
         try {
             val cleanQuery = query?.trim()?.takeIf { it.isNotBlank() }
-            val cleanGenre = genre?.takeIf { it.isNotBlank() && it != "ALL" }
+            val rawSelections = buildList {
+                if (!genres.isNullOrEmpty()) addAll(genres)
+                if (!tags.isNullOrEmpty()) addAll(tags)
+                if (!genre.isNullOrBlank() && genre != "ALL") add(genre)
+            }.map { it.trim() }.filter { it.isNotBlank() && !it.equals("ALL", ignoreCase = true) }.distinct()
+
+            val (apiGenres, apiTags) = resolveGenresAndTags(rawSelections)
+            val singleGenre = apiGenres.singleOrNull()
+            val multiGenres = apiGenres.takeIf { it.size > 1 }
+            val singleTag = apiTags.singleOrNull()
+            val multiTags = apiTags.takeIf { it.size > 1 }
+
             val cleanSeason = season?.takeIf { it.isNotBlank() && it != "ALL" }
             val cleanStatus = status?.takeIf { it.isNotBlank() && it != "ALL" }
             val cleanFormat = format?.takeIf { it.isNotBlank() && it != "ALL" }
@@ -231,7 +244,8 @@ class AniListMetadataProvider(
 
             val cacheKey = listOf(
                 cleanQuery?.lowercase().orEmpty(),
-                cleanGenre.orEmpty(),
+                apiGenres.sorted().joinToString(","),
+                apiTags.sorted().joinToString(","),
                 cleanSeason.orEmpty(),
                 seasonYear?.toString().orEmpty(),
                 cleanStatus.orEmpty(),
@@ -271,12 +285,15 @@ class AniListMetadataProvider(
                 // Execute primary + dictionary aliases in ONE single AniList HTTP request!
                 val batchedQuery = AniListQueries.buildBatchedSearchQuery(
                     aliasCount = extraTerms.size,
-                    hasGenre = cleanGenre != null,
+                    hasGenre = singleGenre != null,
                     hasSeason = cleanSeason != null,
                     hasSeasonYear = seasonYear != null,
                     hasStatus = cleanStatus != null,
                     hasFormat = cleanFormat != null,
-                    hasCountryOfOrigin = cleanCountry != null
+                    hasCountryOfOrigin = cleanCountry != null,
+                    hasGenres = multiGenres != null,
+                    hasTag = singleTag != null,
+                    hasTags = multiTags != null
                 )
                 val variables = mutableMapOf<String, Any?>(
                     "page" to page,
@@ -285,7 +302,10 @@ class AniListMetadataProvider(
                     "search" to cleanQuery,
                     "isAdult" to isAdult
                 )
-                if (cleanGenre != null) variables["genre"] = cleanGenre
+                if (singleGenre != null) variables["genre"] = singleGenre
+                if (multiGenres != null) variables["genres"] = multiGenres
+                if (singleTag != null) variables["tag"] = singleTag
+                if (multiTags != null) variables["tags"] = multiTags
                 if (cleanSeason != null) variables["season"] = cleanSeason
                 if (seasonYear != null) variables["seasonYear"] = seasonYear
                 if (cleanStatus != null) variables["status"] = cleanStatus
@@ -307,12 +327,15 @@ class AniListMetadataProvider(
             } else {
                 val gqlQuery = AniListQueries.buildMediaQuery(
                     hasSearch = cleanQuery != null,
-                    hasGenre = cleanGenre != null,
+                    hasGenre = singleGenre != null,
                     hasSeason = cleanSeason != null,
                     hasSeasonYear = seasonYear != null,
                     hasStatus = cleanStatus != null,
                     hasFormat = cleanFormat != null,
-                    hasCountryOfOrigin = cleanCountry != null
+                    hasCountryOfOrigin = cleanCountry != null,
+                    hasGenres = multiGenres != null,
+                    hasTag = singleTag != null,
+                    hasTags = multiTags != null
                 )
                 val variables = mutableMapOf<String, Any?>(
                     "page" to page,
@@ -321,7 +344,10 @@ class AniListMetadataProvider(
                     "isAdult" to isAdult
                 )
                 if (cleanQuery != null) variables["search"] = cleanQuery
-                if (cleanGenre != null) variables["genre"] = cleanGenre
+                if (singleGenre != null) variables["genre"] = singleGenre
+                if (multiGenres != null) variables["genres"] = multiGenres
+                if (singleTag != null) variables["tag"] = singleTag
+                if (multiTags != null) variables["tags"] = multiTags
                 if (cleanSeason != null) variables["season"] = cleanSeason
                 if (seasonYear != null) variables["seasonYear"] = seasonYear
                 if (cleanStatus != null) variables["status"] = cleanStatus
@@ -340,8 +366,8 @@ class AniListMetadataProvider(
 
             // If 18+ mode is active with narrow filters (e.g. Donghua or specific season) and strict isAdult=true returned empty,
             // fall back to mature Ecchi query so 18+ mode still filters for mature titles
-            if (isAdult && mergedMedia.isNullOrEmpty() && (cleanCountry != null || cleanSeason != null || seasonYear != null || cleanGenre != null)) {
-                val fallbackGenre = cleanGenre ?: "Ecchi"
+            if (isAdult && mergedMedia.isNullOrEmpty() && (cleanCountry != null || cleanSeason != null || seasonYear != null || rawSelections.isNotEmpty())) {
+                val fallbackGenre = singleGenre ?: "Ecchi"
                 val fallbackGql = AniListQueries.buildMediaQuery(
                     hasSearch = cleanQuery != null,
                     hasGenre = true,
@@ -826,6 +852,64 @@ class AniListMetadataProvider(
     }
 
     companion object {
+        val BASE_GENRES: List<String> = listOf(
+            "Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy",
+            "Horror", "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological",
+            "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"
+        )
+
+        private val BASE_GENRES_LOWER_MAP: Map<String, String> =
+            BASE_GENRES.associateBy { it.lowercase() }
+
+        val GENRE_TO_ANILIST_TAG_MAP: Map<String, String> = mapOf(
+            "Witches" to "Witch",
+            "Elves" to "Elf",
+            "Kaiju & Monsters" to "Kaiju",
+            "Time Travel" to "Time Manipulation",
+            "Harem" to "Female Harem",
+            "Reverse Harem" to "Male Harem",
+            "Food & Cooking" to "Food",
+            "Medical" to "Medicine",
+            "Animals & Pets" to "Animals",
+            "Iyashikei (Healing)" to "Iyashikei",
+            "Camping" to "Outdoor",
+            "Heist" to "Crime",
+            "Dark Fantasy" to "Demons",
+            "Boys Love (BL)" to "Boys' Love",
+            "Girls Love (Yuri)" to "Yuri"
+        )
+
+        private val ANILIST_TAG_TO_DISPLAY_LABELS_MAP: Map<String, List<String>> =
+            GENRE_TO_ANILIST_TAG_MAP.entries.groupBy(
+                keySelector = { it.value.lowercase() },
+                valueTransform = { it.key }
+            )
+
+        fun resolveGenresAndTags(selected: Collection<String>): Pair<List<String>, List<String>> {
+            val apiGenres = mutableListOf<String>()
+            val apiTags = mutableListOf<String>()
+            for (raw in selected) {
+                val clean = raw.trim()
+                if (clean.isBlank() || clean.equals("ALL", ignoreCase = true)) continue
+                val baseMatch = BASE_GENRES_LOWER_MAP[clean.lowercase()]
+                if (baseMatch != null) {
+                    if (baseMatch !in apiGenres) apiGenres.add(baseMatch)
+                } else {
+                    val mappedTag = GENRE_TO_ANILIST_TAG_MAP[clean] ?: clean
+                    if (mappedTag !in apiTags) apiTags.add(mappedTag)
+                }
+            }
+            return apiGenres to apiTags
+        }
+
+        fun matchesSelectedGenreOrTag(entityGenresStr: String, selectedLabel: String): Boolean {
+            if (selectedLabel.isBlank()) return true
+            val tokens = entityGenresStr.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+            val clean = selectedLabel.trim()
+            val mappedTag = (GENRE_TO_ANILIST_TAG_MAP[clean] ?: clean).lowercase()
+            return clean.lowercase() in tokens || mappedTag in tokens
+        }
+
         fun isAnimeMediaType(type: String?): Boolean {
             return type.isNullOrBlank() || type.equals("ANIME", ignoreCase = true)
         }
@@ -876,7 +960,16 @@ class AniListMetadataProvider(
         }
 
         fun mapMediaToEntity(media: AniListMedia, existing: AnimeEntity? = null): AnimeEntity {
-            val rawGenres = media.genres.orEmpty()
+            val rawTagNames = media.tags.orEmpty()
+                .filter { tag -> !tag.name.isNullOrBlank() && (media.isAdult == true || tag.isAdult != true) }
+                .mapNotNull { it.name?.trim() }
+            val expandedTags = buildList {
+                for (tName in rawTagNames) {
+                    add(tName)
+                    ANILIST_TAG_TO_DISPLAY_LABELS_MAP[tName.lowercase()]?.let { addAll(it) }
+                }
+            }
+            val rawGenres = (media.genres.orEmpty() + expandedTags).distinct()
             val genresList = if (media.isAdult == true && rawGenres.none { it.equals("Hentai", true) || it.equals("Adult", true) || it.equals("Erotica", true) }) {
                 rawGenres + "Adult"
             } else {

@@ -592,11 +592,163 @@ const WATCH_STATUSES = [
   { dbValue: 'dropped', label: 'Dropped' }
 ];
 
-const ANILIST_GENRES = [
-  'Action', 'Adventure', 'Comedy', 'Drama', 'Fantasy',
-  'Horror', 'Mystery', 'Psychological', 'Romance', 'Sci-Fi',
-  'Slice of Life', 'Sports', 'Supernatural', 'Thriller'
+const ANILIST_BASE_GENRES = [
+  'Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy',
+  'Horror', 'Mahou Shoujo', 'Mecha', 'Music', 'Mystery', 'Psychological',
+  'Romance', 'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller'
 ];
+
+const ANILIST_BASE_GENRES_SET = new Set(ANILIST_BASE_GENRES.map((g) => g.toLowerCase()));
+
+// Maps display subgenre/theme labels to official AniList MediaTag names when they differ
+const GENRE_TO_ANILIST_TAG_MAP = {
+  'Witches': 'Witch',
+  'Elves': 'Elf',
+  'Kaiju & Monsters': 'Kaiju',
+  'Time Travel': 'Time Manipulation',
+  'Harem': 'Female Harem',
+  'Reverse Harem': 'Male Harem',
+  'Food & Cooking': 'Food',
+  'Medical': 'Medicine',
+  'Animals & Pets': 'Animals',
+  'Iyashikei (Healing)': 'Iyashikei',
+  'Camping': 'Outdoor',
+  'Heist': 'Crime',
+  'Dark Fantasy': 'Demons',
+  'Boys Love (BL)': "Boys' Love",
+  'Girls Love (Yuri)': 'Yuri'
+};
+
+const ANILIST_TAG_TO_DISPLAY_LABELS_MAP = (() => {
+  const map = new Map();
+  for (const [label, tag] of Object.entries(GENRE_TO_ANILIST_TAG_MAP)) {
+    const key = tag.toLowerCase();
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(label);
+  }
+  return map;
+})();
+
+const DISCOVER_GENRE_CATEGORIES = [
+  {
+    id: 'core',
+    label: 'Core Genres',
+    genres: ANILIST_BASE_GENRES
+  },
+  {
+    id: 'fantasy',
+    label: 'Fantasy, Isekai & Cultivation',
+    genres: [
+      'Isekai', 'Cultivation', 'Reincarnation', 'Magic', 'Dark Fantasy', 'Urban Fantasy',
+      'Mythology', 'Demons', 'Gods', 'Dragons', 'Dungeon', 'Vampire', 'Werewolf',
+      'Witches', 'Elves', 'Ghost', 'Youkai', 'Kaiju & Monsters', 'Zombie',
+      'Fairy Tale', 'Alchemy', 'Necromancy', 'Angels', 'Goblin', 'Monster Girl'
+    ]
+  },
+  {
+    id: 'action',
+    label: 'Action & Martial Arts',
+    genres: [
+      'Martial Arts', 'Swordplay', 'Super Power', 'Superheroes', 'Samurai', 'Ninja',
+      'Military', 'War', 'Guns', 'Battle Royale', 'Assassins', 'Espionage',
+      'Pirates', 'Fugitive', 'Archery', 'Fencing'
+    ]
+  },
+  {
+    id: 'scifi',
+    label: 'Sci-Fi, Cyberpunk & Tech',
+    genres: [
+      'Cyberpunk', 'Steampunk', 'Space', 'Space Opera', 'Time Travel', 'Post-Apocalyptic',
+      'Dystopian', 'Artificial Intelligence', 'Robots', 'Super Robot', 'Real Robot',
+      'Virtual World', 'Video Games', 'Clone', 'Cyborg', 'Augmented Reality'
+    ]
+  },
+  {
+    id: 'mystery',
+    label: 'Mystery, Crime & Survival',
+    genres: [
+      'Survival', 'Death Game', 'Revenge', 'Detective', 'Crime', 'Mafia',
+      'Yakuza', 'Gangs', 'Conspiracy', 'Politics', 'Police', 'Prison',
+      'Terrorism', 'Heist'
+    ]
+  },
+  {
+    id: 'romance',
+    label: 'Romance, Drama & Relationships',
+    genres: [
+      'Harem', 'Reverse Harem', 'Love Triangle', 'Unrequited Love', 'Office Romance',
+      'Arranged Marriage', 'Cohabitation', 'Boys Love (BL)', 'Girls Love (Yuri)',
+      'Tsundere', 'Yandere', 'Kuudere', 'Coming of Age', 'Tragedy', 'Family Life',
+      'Amnesia', 'Rehabilitation'
+    ]
+  },
+  {
+    id: 'life',
+    label: 'School, Life & Setting',
+    genres: [
+      'School', 'School Club', 'College', 'Work', 'Idol', 'Band',
+      'Food & Cooking', 'Medical', 'Historical', 'Travel', 'Outdoor',
+      'Camping', 'Animals & Pets', 'Iyashikei (Healing)', 'Rural', 'Agriculture'
+    ]
+  },
+  {
+    id: 'demographics',
+    label: 'Demographics & Tone',
+    genres: [
+      'Shounen', 'Seinen', 'Shoujo', 'Josei', 'Anti-Hero', 'Villainess',
+      'Parody', 'Satire', 'Slapstick', 'Surreal Comedy', 'Cute Girls Doing Cute Things',
+      'Philosophical', 'Noir', 'Gore', 'Cosmic Horror', 'Body Horror'
+    ]
+  },
+  {
+    id: 'sports',
+    label: 'Sports, Games & Arts',
+    genres: [
+      'E-Sports', 'Boxing', 'Basketball', 'Baseball', 'Football', 'Tennis',
+      'Volleyball', 'Cycling', 'Swimming', 'Motorsports', 'Ice Skating',
+      'Card Battle', 'Gambling', 'Board Game', 'Shogi', 'Mahjong',
+      'Drawing', 'Acting', 'Photography', 'Fashion'
+    ]
+  }
+];
+
+const ANILIST_GENRES = Array.from(
+  new Set(DISCOVER_GENRE_CATEGORIES.flatMap((cat) => cat.genres))
+);
+
+const DISCOVER_QUICK_GENRES = [
+  'Action', 'Adventure', 'Fantasy', 'Isekai', 'Cultivation', 'Romance', 'Comedy',
+  'Drama', 'Sci-Fi', 'Martial Arts', 'Supernatural', 'Mystery', 'Thriller', 'Horror',
+  'Psychological', 'Slice of Life', 'Sports', 'Mecha', 'Cyberpunk', 'Time Travel',
+  'Reincarnation', 'Magic', 'Dark Fantasy', 'Revenge', 'Survival', 'Vampire',
+  'Samurai', 'Super Power', 'School', 'Shounen', 'Seinen', 'Music', 'Ecchi'
+];
+
+function resolveDiscoverGenresAndTags(selectedList) {
+  const apiGenres = [];
+  const apiTags = [];
+  const seenG = new Set();
+  const seenT = new Set();
+  for (const raw of Array.isArray(selectedList) ? selectedList : []) {
+    const clean = String(raw || '').trim();
+    if (!clean) continue;
+    const lower = clean.toLowerCase();
+    if (ANILIST_BASE_GENRES_SET.has(lower)) {
+      const canonical = ANILIST_BASE_GENRES.find((g) => g.toLowerCase() === lower) || clean;
+      if (!seenG.has(canonical)) {
+        seenG.add(canonical);
+        apiGenres.push(canonical);
+      }
+    } else {
+      const mappedTag = GENRE_TO_ANILIST_TAG_MAP[clean] || clean;
+      if (!seenT.has(mappedTag)) {
+        seenT.add(mappedTag);
+        apiTags.push(mappedTag);
+      }
+    }
+  }
+  return { apiGenres, apiTags };
+}
 
 const DAY_LABELS = [
   { dow: 1, short: 'MON', full: 'Monday' },
@@ -2936,7 +3088,22 @@ function mapDiscoverMediaItem(m) {
   const airingAt = m.nextAiringEpisode?.airingAt || null;
   const nextEpNum = m.nextAiringEpisode?.episode || null;
   const dow = airingAt ? (((new Date(airingAt * 1000).getDay() + 6) % 7) + 1) : ((m.id % 7) + 1);
-  const genres = normalizeAnimeGenresWithAdult(m.genres || [], Boolean(m.isAdult));
+  const rawTagNames = Array.isArray(m.tags)
+    ? m.tags
+        .filter((t) => t && t.name && (Boolean(m.isAdult) || !t.isAdult))
+        .map((t) => String(t.name).trim())
+        .filter(Boolean)
+    : [];
+  const expandedTagLabels = [];
+  for (const tName of rawTagNames) {
+    expandedTagLabels.push(tName);
+    const displayLabels = ANILIST_TAG_TO_DISPLAY_LABELS_MAP.get(tName.toLowerCase());
+    if (displayLabels) {
+      expandedTagLabels.push(...displayLabels);
+    }
+  }
+  const mergedGenresAndTags = Array.from(new Set([...(m.genres || []), ...expandedTagLabels]));
+  const genres = normalizeAnimeGenresWithAdult(mergedGenresAndTags, Boolean(m.isAdult));
   const synonyms = Array.isArray(m.synonyms) ? m.synonyms.filter(Boolean) : [];
   const country = m.countryOfOrigin || 'JP';
   const isDonghua = String(country).toUpperCase() === 'CN';
@@ -3450,10 +3617,16 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
   if (trimmedSearch) baseVariables.search = trimmedSearch;
   if (state.discoverFormat !== 'ALL') baseVariables.format = state.discoverFormat;
   if (state.discoverStatus !== 'ALL') baseVariables.status = state.discoverStatus;
-  if (selectedGenres.length === 1) {
-    baseVariables.genre = selectedGenres[0];
-  } else if (selectedGenres.length > 1) {
-    baseVariables.genres = selectedGenres;
+  const { apiGenres, apiTags } = resolveDiscoverGenresAndTags(selectedGenres);
+  if (apiGenres.length === 1) {
+    baseVariables.genre = apiGenres[0];
+  } else if (apiGenres.length > 1) {
+    baseVariables.genres = apiGenres;
+  }
+  if (apiTags.length === 1) {
+    baseVariables.tag = apiTags[0];
+  } else if (apiTags.length > 1) {
+    baseVariables.tags = apiTags;
   }
   if (effectiveCountry) baseVariables.countryOfOrigin = effectiveCountry;
   if (effectiveSeason) baseVariables.season = effectiveSeason;
@@ -3479,6 +3652,7 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
     averageScore
     countryOfOrigin
     genres
+    tags { name isAdult }
     isAdult
     description(asHtml: false)
     nextAiringEpisode { airingAt episode }
@@ -3493,6 +3667,8 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
     '$status: MediaStatus',
     '$genre: String',
     '$genres: [String]',
+    '$tag: String',
+    '$tags: [String]',
     '$countryOfOrigin: CountryCode',
     '$season: MediaSeason',
     '$seasonYear: Int',
@@ -3512,6 +3688,8 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
             status: $status,
             genre: $genre,
             genre_in: $genres,
+            tag: $tag,
+            tag_in: $tags,
             countryOfOrigin: $countryOfOrigin,
             season: $season,
             seasonYear: $seasonYear,
@@ -3539,6 +3717,8 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
           status: $status,
           genre: $genre,
           genre_in: $genres,
+          tag: $tag,
+          tag_in: $tags,
           countryOfOrigin: $countryOfOrigin,
           season: $season,
           seasonYear: $seasonYear,
@@ -3641,18 +3821,40 @@ async function fetchDiscoverCatalog(loadMore = false, options = {}) {
       }
     }
 
-    // Strict client-side content rating & multi-genre enforcement
+    // Strict client-side content rating enforcement & multi-genre/tag relevance ranking
+    const selectedGenreLowerList = selectedGenres.map((g) => String(g).toLowerCase());
+    const countSelectedMatches = (item) => {
+      if (selectedGenreLowerList.length === 0) return 0;
+      const itemGenreSet = new Set((item.genres || []).map((g) => String(g).toLowerCase()));
+      let hits = 0;
+      for (let i = 0; i < selectedGenres.length; i++) {
+        const gLabel = selectedGenres[i];
+        const gLower = selectedGenreLowerList[i];
+        const mappedApiTag = (GENRE_TO_ANILIST_TAG_MAP[gLabel] || gLabel).toLowerCase();
+        if (itemGenreSet.has(gLower) || itemGenreSet.has(mappedApiTag)) {
+          hits++;
+        }
+      }
+      return hits;
+    };
+
     mapped = mapped.filter((item) => {
       const itemIsAdult = Boolean(item.isAdult) || isHentaiOrAdultAnime(item.genres || [], Boolean(item.isAdult));
       if (!isAdultMode && itemIsAdult) return false;
       if (isAdultMode && !itemIsAdult) return false;
-      if (selectedGenres.length > 1) {
-        const itemGenreSet = new Set((item.genres || []).map((g) => String(g).toLowerCase()));
-        const allMatch = selectedGenres.every((g) => itemGenreSet.has(String(g).toLowerCase()));
-        if (!allMatch) return false;
+      if (selectedGenres.length > 0) {
+        return countSelectedMatches(item) >= 1;
       }
       return true;
     });
+
+    if (selectedGenres.length > 1 && mapped.length > 1) {
+      mapped.sort((a, b) => {
+        const hitsDiff = countSelectedMatches(b) - countSelectedMatches(a);
+        if (hitsDiff !== 0) return hitsDiff;
+        return 0;
+      });
+    }
 
     if (!loadMore && trimmedSearch && mapped.length > 0) {
       mapped.sort((a, b) => {
@@ -10643,26 +10845,99 @@ function renderDiscoverFilterTabPanelHtml() {
 
         ${
           showSection('genres')
-            ? `
+            ? (() => {
+                const activeGenreCat = state.discoverGenreCategory || 'all';
+                const genreSearchQ = String(state.discoverGenreSearch || '').trim().toLowerCase();
+                const categoryList = [
+                  { id: 'all', label: `All Genres (${ANILIST_GENRES.length})` },
+                  ...DISCOVER_GENRE_CATEGORIES.map((c) => ({
+                    id: c.id,
+                    label: `${c.label} (${c.genres.length})`
+                  }))
+                ];
+                const baseGenresForView =
+                  activeGenreCat === 'all'
+                    ? ANILIST_GENRES
+                    : (DISCOVER_GENRE_CATEGORIES.find((c) => c.id === activeGenreCat)?.genres || ANILIST_GENRES);
+                const visibleGenres = genreSearchQ
+                  ? ANILIST_GENRES.filter((g) => g.toLowerCase().includes(genreSearchQ))
+                  : baseGenresForView;
+
+                return `
           <div class="discover-filter-group">
-            <div class="discover-filter-group-label">GENRES (CLICK TO SELECT ONE OR MULTIPLE)</div>
-            <div class="discover-filter-chips-wrap">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+              <div class="discover-filter-group-label" style="margin-bottom:0;">
+                GENRES, SUBGENRES &amp; THEMES (${ANILIST_GENRES.length} AVAILABLE • CLICK ONE OR MULTIPLE)
+              </div>
+              ${
+                selectedGenres.length > 0
+                  ? `<button type="button" class="discover-filter-reset-btn" data-disc-multi-genre="" style="font-size:11px;padding:4px 10px;">Clear Selected (${selectedGenres.length})</button>`
+                  : ''
+              }
+            </div>
+
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+              <div style="position:relative;flex:1;min-width:210px;max-width:360px;">
+                <input
+                  id="inp-discover-genre-search"
+                  class="auth-input"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="Search ${ANILIST_GENRES.length}+ genres, subgenres &amp; themes (e.g. Isekai, Cultivation, Cyberpunk)..."
+                  value="${escapeHtml(state.discoverGenreSearch || '')}"
+                  style="height:36px;padding:0 30px 0 12px;font-size:12px;width:100%;"
+                />
+                ${
+                  state.discoverGenreSearch
+                    ? `<button type="button" id="btn-clear-disc-genre-search" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:13px;">✕</button>`
+                    : ''
+                }
+              </div>
+            </div>
+
+            ${
+              !genreSearchQ
+                ? `
+            <div class="discover-filter-chips-wrap" style="margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.07);">
+              ${categoryList
+                .map(
+                  (cat) => `
+                <button
+                  type="button"
+                  class="capsule-pill ${activeGenreCat === cat.id ? 'gold-solid active' : ''}"
+                  data-disc-genre-cat="${escapeHtml(cat.id)}"
+                  style="height:30px;font-size:11px;padding:0 12px;"
+                >${escapeHtml(cat.label)}</button>`
+                )
+                .join('')}
+            </div>`
+                : ''
+            }
+
+            <div class="discover-filter-chips-wrap" style="max-height:290px;overflow-y:auto;padding-right:4px;">
               <button
                 type="button"
                 class="capsule-pill ${selectedGenres.length === 0 ? 'active' : ''}"
                 data-disc-multi-genre=""
               >All Genres</button>
-              ${ANILIST_GENRES.map((g) => {
-                const isSel = selectedGenres.includes(g);
-                return `
+              ${
+                visibleGenres.length > 0
+                  ? visibleGenres
+                      .map((g) => {
+                        const isSel = selectedGenres.includes(g);
+                        return `
                   <button
                     type="button"
                     class="capsule-pill ${isSel ? 'active' : ''}"
                     data-disc-multi-genre="${escapeHtml(g)}"
                   >${isSel ? '✓ ' : ''}${escapeHtml(g)}</button>`;
-              }).join('')}
+                      })
+                      .join('')
+                  : `<span style="color:var(--text-muted);font-size:12px;padding:6px 4px;">No genres match "${escapeHtml(state.discoverGenreSearch || '')}"</span>`
+              }
             </div>
-          </div>`
+          </div>`;
+              })()
             : ''
         }
       </div>
@@ -10819,9 +11094,17 @@ function renderDiscoverScreen() {
 
     <div class="capsule-strip">
       <button type="button" class="capsule-pill ${selectedGenres.length === 0 ? 'active' : ''}" data-disc-genre="">All Genres</button>
-      ${ANILIST_GENRES.map(
-        (g) => `<button type="button" class="capsule-pill ${selectedGenres.includes(g) ? 'active' : ''}" data-disc-genre="${g}">${g}</button>`
-      ).join('')}
+      ${Array.from(new Set([...selectedGenres, ...DISCOVER_QUICK_GENRES]))
+        .map(
+          (g) => `<button type="button" class="capsule-pill ${selectedGenres.includes(g) ? 'active' : ''}" data-disc-genre="${escapeHtml(g)}">${selectedGenres.includes(g) ? '✓ ' : ''}${escapeHtml(g)}</button>`
+        )
+        .join('')}
+      <button
+        type="button"
+        class="capsule-pill gold-solid"
+        id="btn-open-all-genres"
+        title="Browse all ${ANILIST_GENRES.length}+ Genres, Subgenres &amp; Themes"
+      >+ All ${ANILIST_GENRES.length} Genres</button>
     </div>
 
     ${renderDiscoverActiveFiltersBarHtml()}
@@ -15399,6 +15682,46 @@ function bindAppEvents() {
       fetchDiscoverCatalog(false, { forceRefresh: true });
     };
   });
+
+  document.querySelectorAll('[data-disc-genre-cat]').forEach((btn) => {
+    btn.onclick = () => {
+      state.discoverGenreCategory = btn.getAttribute('data-disc-genre-cat') || 'all';
+      renderApp();
+    };
+  });
+
+  const inpGenreSearch = document.getElementById('inp-discover-genre-search');
+  if (inpGenreSearch) {
+    inpGenreSearch.oninput = (e) => {
+      const pos = e.target.selectionStart || 0;
+      state.discoverGenreSearch = e.target.value || '';
+      renderApp();
+      const refreshed = document.getElementById('inp-discover-genre-search');
+      if (refreshed) {
+        refreshed.focus();
+        try {
+          refreshed.setSelectionRange(pos, pos);
+        } catch (_) {}
+      }
+    };
+  }
+
+  const btnClearGenreSearch = document.getElementById('btn-clear-disc-genre-search');
+  if (btnClearGenreSearch) {
+    btnClearGenreSearch.onclick = () => {
+      state.discoverGenreSearch = '';
+      renderApp();
+    };
+  }
+
+  const btnOpenAllGenres = document.getElementById('btn-open-all-genres');
+  if (btnOpenAllGenres) {
+    btnOpenAllGenres.onclick = () => {
+      state.discoverFilterTabOpen = true;
+      state.discoverFilterSubTab = 'genres';
+      renderApp();
+    };
+  }
 
   document.querySelectorAll('[data-disc-clear-chip]').forEach((btn) => {
     btn.onclick = () => {
