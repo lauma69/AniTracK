@@ -237,6 +237,7 @@ fun AnimeDiscussionSection(
     val mentionSuggestions by viewModel.mentionSuggestions.collectAsState()
     val communityEmojis by viewModel.communityEmojis.collectAsState()
     val communityMembers by viewModel.communityMembers.collectAsState()
+    val decorationDisplayMode by viewModel.commentDecorationDisplayMode.collectAsState()
 
     val emojiById = remember(communityEmojis) { communityEmojis.associateBy { it.id.lowercase() } }
     val memberById = remember(communityMembers) { communityMembers.associateBy { it.userId } }
@@ -575,8 +576,33 @@ fun AnimeDiscussionSection(
                                 !memberFallback?.username.isNullOrBlank() -> memberFallback!!.username
                                 else -> "Member"
                             }
-                            val displayComment = if (resolvedAvatarKey != comment.avatarKey || resolvedUsername != comment.username) {
-                                comment.copy(avatarKey = resolvedAvatarKey, username = resolvedUsername)
+                            val resolvedDecorationId = when {
+                                isMine -> profile?.commentDecorationId ?: comment.commentDecorationId
+                                !comment.commentDecorationId.isNullOrBlank() -> comment.commentDecorationId
+                                else -> memberFallback?.commentDecorationId
+                            }
+                            val resolvedReplyTo = comment.replyTo?.let { qt ->
+                                val qtAuthor = qt.authorUserId
+                                val qtDec = when {
+                                    !qt.decorationId.isNullOrBlank() -> qt.decorationId
+                                    qtAuthor != null && qtAuthor == currentUserId -> profile?.commentDecorationId
+                                    qtAuthor != null -> memberById[qtAuthor]?.commentDecorationId
+                                    else -> null
+                                }
+                                if (qtDec != qt.decorationId) qt.copy(decorationId = qtDec) else qt
+                            }
+                            val displayComment = if (
+                                resolvedAvatarKey != comment.avatarKey ||
+                                resolvedUsername != comment.username ||
+                                resolvedDecorationId != comment.commentDecorationId ||
+                                resolvedReplyTo != comment.replyTo
+                            ) {
+                                comment.copy(
+                                    avatarKey = resolvedAvatarKey,
+                                    username = resolvedUsername,
+                                    commentDecorationId = resolvedDecorationId,
+                                    replyTo = resolvedReplyTo
+                                )
                             } else comment
 
                             LivTrAkChatMessageItem(
@@ -589,6 +615,7 @@ fun AnimeDiscussionSection(
                                 editingDraft = editingCommentDraft,
                                 isSubmitting = isSubmitting,
                                 emojiById = emojiById,
+                                decorationDisplayMode = decorationDisplayMode,
                                 menuExpanded = openCommentMenuId == comment.id,
                                 onOpenMenu = {
                                     if (isSignedIn) {
@@ -599,12 +626,12 @@ fun AnimeDiscussionSection(
                                 onDismissMenu = { openCommentMenuId = null },
                                 onReplyToMessage = {
                                     activeReplyTarget = ReplyComposerTarget(
-                                        messageId = comment.id,
-                                        senderName = comment.username,
-                                        previewText = formatPlainPreviewWithEmojis(comment.content).take(180),
-                                        stickerCode = extractFirstStickerCode(comment.content),
-                                        authorUserId = comment.userId,
-                                        decorationId = comment.commentDecorationId
+                                        messageId = displayComment.id,
+                                        senderName = displayComment.username,
+                                        previewText = formatPlainPreviewWithEmojis(displayComment.content).take(180),
+                                        stickerCode = extractFirstStickerCode(displayComment.content),
+                                        authorUserId = displayComment.userId,
+                                        decorationId = displayComment.commentDecorationId
                                     )
                                 },
                                 onStartEditComment = {
@@ -676,7 +703,7 @@ fun AnimeDiscussionSection(
                     )
                 }
 
-                // Active Reply Context Strip with Inline 20dp Circular Sticker Preview
+                // Active Reply Context Strip with Inline 20dp Circular Sticker Preview & Synchronized Cloud Palette
                 val replyTarget = activeReplyTarget
                 AnimatedVisibility(visible = replyTarget != null) {
                     if (replyTarget != null) {
@@ -685,10 +712,14 @@ fun AnimeDiscussionSection(
                         val remainingText = remember(replyTarget.previewText, stickerId) {
                             if (stickerId != null) stripStickerTokens(replyTarget.previewText) else replyTarget.previewText.trim()
                         }
+                        val replyPalette = remember(replyTarget.decorationId, decorationDisplayMode) {
+                            if (decorationDisplayMode == com.example.model.CommentDecorationDisplayMode.CLASSIC) null
+                            else com.example.model.BuiltInCommentDecoration.deriveCloudPalette(replyTarget.decorationId)
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(LivTrAkGold.copy(alpha = 0.09f))
+                                .background(replyPalette?.bgStart ?: LivTrAkGold.copy(alpha = 0.09f))
                                 .padding(horizontal = 14.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -698,7 +729,7 @@ fun AnimeDiscussionSection(
                                     .width(3.dp)
                                     .height(28.dp)
                                     .clip(CircleShape)
-                                    .background(LivTrAkGold)
+                                    .background(replyPalette?.quoteBorderColor ?: LivTrAkGold)
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -711,13 +742,13 @@ fun AnimeDiscussionSection(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Reply,
                                         contentDescription = null,
-                                        tint = LivTrAkGold,
+                                        tint = replyPalette?.accentTextColor ?: LivTrAkGold,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
                                         text = "Replying to @${replyTarget.senderName}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = LivTrAkGoldSoft,
+                                        color = replyPalette?.accentTextColor ?: LivTrAkGoldSoft,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -967,6 +998,7 @@ private fun LivTrAkChatMessageItem(
     editingDraft: String,
     isSubmitting: Boolean,
     emojiById: Map<String, CommunityEmoji>,
+    decorationDisplayMode: com.example.model.CommentDecorationDisplayMode = com.example.model.CommentDecorationDisplayMode.FULL,
     menuExpanded: Boolean,
     onOpenMenu: () -> Unit,
     onDismissMenu: () -> Unit,
@@ -980,6 +1012,10 @@ private fun LivTrAkChatMessageItem(
     onMentionClick: (String) -> Unit
 ) {
     val colors = AppTheme.colors
+    val activeCloudPalette = remember(comment.commentDecorationId, decorationDisplayMode, isEditing) {
+        if (isEditing || decorationDisplayMode == com.example.model.CommentDecorationDisplayMode.CLASSIC) null
+        else com.example.model.BuiltInCommentDecoration.deriveCloudPalette(comment.commentDecorationId)
+    }
     val scope = rememberCoroutineScope()
     var isPressed by remember { mutableStateOf(false) }
     val pressScale by animateFloatAsState(
@@ -1086,11 +1122,12 @@ private fun LivTrAkChatMessageItem(
                     modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 2.dp)
                 ) {
                     val editedTag = if (comment.updatedAt.isNotBlank() && comment.updatedAt != comment.createdAt) " • edited" else ""
+                    val headerUsernameColor = activeCloudPalette?.accent ?: LivTrAkGoldSoft
                     if (!isMine) {
                         Text(
                             text = comment.username,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp),
-                            color = LivTrAkGoldSoft,
+                            color = headerUsernameColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1108,7 +1145,7 @@ private fun LivTrAkChatMessageItem(
                         Text(
                             text = comment.username,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp),
-                            color = LivTrAkGoldSoft,
+                            color = headerUsernameColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1129,6 +1166,7 @@ private fun LivTrAkChatMessageItem(
                                 replyTo = quote,
                                 viewerUserId = currentUserId,
                                 emojiById = emojiById,
+                                decorationDisplayMode = decorationDisplayMode,
                                 onClick = { onJumpToQuoted(quote.messageId) },
                                 modifier = Modifier.widthIn(max = 260.dp)
                             )
@@ -1165,6 +1203,7 @@ private fun LivTrAkChatMessageItem(
                         bubbleShape = bubbleShape,
                         bubbleColor = bubbleBg,
                         defaultBorder = BorderStroke(1.dp, bubbleBorder),
+                        displayMode = decorationDisplayMode,
                         bubbleModifier = Modifier
                             .widthIn(max = 310.dp)
                             .then(pressGestureModifier)
@@ -1199,19 +1238,23 @@ private fun LivTrAkChatMessageItem(
                                         replyTo = quote,
                                         viewerUserId = currentUserId,
                                         emojiById = emojiById,
+                                        decorationDisplayMode = decorationDisplayMode,
                                         onClick = { onJumpToQuoted(quote.messageId) }
                                     )
                                 }
                                 RichChatMessageText(
                                     content = comment.content,
                                     emojiById = emojiById,
-                                    mentionColor = LivTrAkGold,
-                                    textColor = LivTrAkIvory,
+                                    mentionColor = activeCloudPalette?.mentionTextColor ?: LivTrAkGold,
+                                    textColor = activeCloudPalette?.textColor ?: LivTrAkIvory,
                                     onMentionClick = onMentionClick
                                 )
                                 if (comment.mentions.isNotEmpty()) {
                                     ClickableMentionChipsRow(
                                         mentions = comment.mentions,
+                                        chipBgColor = activeCloudPalette?.mentionBgColor ?: LivTrAkGold.copy(alpha = 0.14f),
+                                        chipBorderColor = activeCloudPalette?.border ?: LivTrAkGold.copy(alpha = 0.35f),
+                                        chipTextColor = activeCloudPalette?.mentionTextColor ?: LivTrAkGold,
                                         onMentionClick = onMentionClick
                                     )
                                 }
@@ -1287,6 +1330,7 @@ private fun FlatQuotedReplyPreviewCard(
     replyTo: FlatReplyTo,
     viewerUserId: String?,
     emojiById: Map<String, CommunityEmoji>,
+    decorationDisplayMode: com.example.model.CommentDecorationDisplayMode = com.example.model.CommentDecorationDisplayMode.FULL,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1302,18 +1346,24 @@ private fun FlatQuotedReplyPreviewCard(
             replyTo.previewText.trim()
         }
     }
-    val hasQuoteDecoration = com.example.model.BuiltInCommentDecoration.fromId(replyTo.decorationId) != null
+    val quoteDec = com.example.model.BuiltInCommentDecoration.fromId(replyTo.decorationId)
+    val quotePalette = remember(quoteDec?.id, decorationDisplayMode) {
+        if (decorationDisplayMode == com.example.model.CommentDecorationDisplayMode.CLASSIC) null
+        else quoteDec?.deriveCloudPalette()
+    }
+    val hasQuoteDecoration = quotePalette != null
     val isAuthorQuote = isAuthorViewingOwnDecoration(replyTo.authorUserId, viewerUserId)
 
-    val replySurfaceColor = if (AppTheme.colors.isDark) {
+    val replySurfaceColor = quotePalette?.quoteBgColor ?: if (AppTheme.colors.isDark) {
         Color.White.copy(alpha = 0.08f)
     } else {
         AppTheme.colors.backgroundSecondary.copy(alpha = 0.92f)
     }
+    val replyBorderColor = quotePalette?.border ?: LivTrAkHairline
     Surface(
         shape = RoundedCornerShape(9.dp),
         color = replySurfaceColor,
-        border = BorderStroke(1.dp, LivTrAkHairline),
+        border = BorderStroke(1.dp, replyBorderColor),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(9.dp))
@@ -1329,13 +1379,14 @@ private fun FlatQuotedReplyPreviewCard(
                     .width(2.5.dp)
                     .height(22.dp)
                     .clip(CircleShape)
-                    .background(LivTrAkGold)
+                    .background(quotePalette?.quoteBorderColor ?: LivTrAkGold)
             )
             if (hasQuoteDecoration && !isAuthorQuote) {
                 CompactReplyDecorationStrip(
                     decorationId = replyTo.decorationId,
                     authorUserId = replyTo.authorUserId,
-                    viewerUserId = viewerUserId
+                    viewerUserId = viewerUserId,
+                    displayMode = decorationDisplayMode
                 )
             }
             Column(
@@ -1345,7 +1396,7 @@ private fun FlatQuotedReplyPreviewCard(
                 Text(
                     text = "@${replyTo.senderName}",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
-                    color = LivTrAkGoldSoft,
+                    color = quotePalette?.accentTextColor ?: LivTrAkGoldSoft,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1362,7 +1413,7 @@ private fun FlatQuotedReplyPreviewCard(
                         Text(
                             text = cleanSnippet,
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
-                            color = LivTrAkAsh,
+                            color = quotePalette?.subtextColor ?: LivTrAkAsh,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1370,7 +1421,7 @@ private fun FlatQuotedReplyPreviewCard(
                         Text(
                             text = "Original message",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
-                            color = LivTrAkAsh2,
+                            color = quotePalette?.subtextColor ?: LivTrAkAsh2,
                             maxLines = 1
                         )
                     }
@@ -1380,7 +1431,8 @@ private fun FlatQuotedReplyPreviewCard(
                 CompactReplyDecorationStrip(
                     decorationId = replyTo.decorationId,
                     authorUserId = replyTo.authorUserId,
-                    viewerUserId = viewerUserId
+                    viewerUserId = viewerUserId,
+                    displayMode = decorationDisplayMode
                 )
             }
         }
@@ -1391,6 +1443,9 @@ private fun FlatQuotedReplyPreviewCard(
 @Composable
 private fun ClickableMentionChipsRow(
     mentions: List<com.example.model.ContentMention>,
+    chipBgColor: Color = LivTrAkGold.copy(alpha = 0.14f),
+    chipBorderColor: Color = LivTrAkGold.copy(alpha = 0.35f),
+    chipTextColor: Color = LivTrAkGold,
     onMentionClick: (String) -> Unit
 ) {
     val uniqueTags = remember(mentions) { mentions.map { it.mentionedUsername }.distinct() }
@@ -1402,8 +1457,8 @@ private fun ClickableMentionChipsRow(
         uniqueTags.forEach { uname ->
             Surface(
                 shape = CircleShape,
-                color = LivTrAkGold.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, LivTrAkGold.copy(alpha = 0.35f)),
+                color = chipBgColor,
+                border = BorderStroke(1.dp, chipBorderColor),
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable { onMentionClick(uname) }
@@ -1411,7 +1466,7 @@ private fun ClickableMentionChipsRow(
                 Text(
                     text = "@$uname",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold),
-                    color = LivTrAkGold,
+                    color = chipTextColor,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }

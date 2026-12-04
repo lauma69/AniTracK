@@ -2329,6 +2329,7 @@ internal fun CommunityCommentsDialog(
     val colors = AppTheme.colors
     val haptics = LocalHapticFeedback.current
     val currentProfile by viewModel.userProfile.collectAsState()
+    val decorationDisplayMode by viewModel.commentDecorationDisplayMode.collectAsState()
     val currentUserId = currentProfile?.id.orEmpty()
     val avgStars = StarRatingUtils.rating10ToStars(group.averageRating10)
     var selectedStars by remember(group.animeId) { mutableFloatStateOf(initialMyRatingStars) }
@@ -2752,10 +2753,20 @@ internal fun CommunityCommentsDialog(
                                         }
 
                                         if (rev.reviewNotes.isNotBlank()) {
-                                            Surface(
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = colors.elevatedSurface.copy(alpha = if (colors.isDark) 0.55f else 0.72f),
-                                                modifier = Modifier.fillMaxWidth()
+                                            val revPalette = remember(rev.commentDecorationId, decorationDisplayMode) {
+                                                if (decorationDisplayMode == com.example.model.CommentDecorationDisplayMode.CLASSIC) null
+                                                else com.example.model.BuiltInCommentDecoration.deriveCloudPalette(rev.commentDecorationId)
+                                            }
+                                            com.example.ui.widgets.DecoratedMessageBubble(
+                                                decorationId = rev.commentDecorationId,
+                                                authorUserId = rev.userId,
+                                                viewerUserId = currentUserId,
+                                                bubbleShape = RoundedCornerShape(14.dp),
+                                                bubbleColor = colors.elevatedSurface.copy(alpha = if (colors.isDark) 0.55f else 0.72f),
+                                                defaultBorder = null,
+                                                displayMode = decorationDisplayMode,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                bubbleModifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Row(
                                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
@@ -2767,7 +2778,10 @@ internal fun CommunityCommentsDialog(
                                                             .width(3.dp)
                                                             .height(26.dp)
                                                             .clip(CircleShape)
-                                                            .background(colors.accentPrimary.copy(alpha = 0.7f))
+                                                            .background(
+                                                                revPalette?.quoteBorderColor
+                                                                    ?: colors.accentPrimary.copy(alpha = 0.7f)
+                                                            )
                                                     )
                                                     Text(
                                                         text = "“${rev.reviewNotes}”",
@@ -2775,7 +2789,7 @@ internal fun CommunityCommentsDialog(
                                                             fontStyle = FontStyle.Italic,
                                                             lineHeight = 19.sp
                                                         ),
-                                                        color = colors.textPrimary,
+                                                        color = revPalette?.textColor ?: colors.textPrimary,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                 }
@@ -3006,6 +3020,7 @@ internal fun EditorialCommunityNoteCard(
     onClick: () -> Unit,
     showAnimeHeader: Boolean = true,
     viewerUserId: String? = null,
+    decorationDisplayMode: com.example.model.CommentDecorationDisplayMode = com.example.model.CommentDecorationDisplayMode.FULL,
     onToggleLike: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null
 ) {
@@ -3013,6 +3028,10 @@ internal fun EditorialCommunityNoteCard(
     val formattedDate = remember(review.updatedAt) { formatCommunityTimestamp(review.updatedAt) }
     val sentiment = remember(review.rating) { SentimentCategory.fromRating10(review.rating) }
     val starRating = remember(review.rating) { StarRatingUtils.rating10ToStars(review.rating) }
+    val reviewCloudPalette = remember(review.commentDecorationId, decorationDisplayMode) {
+        if (decorationDisplayMode == com.example.model.CommentDecorationDisplayMode.CLASSIC) null
+        else com.example.model.BuiltInCommentDecoration.deriveCloudPalette(review.commentDecorationId)
+    }
 
     AppCard(
         shape = RoundedCornerShape(24.dp),
@@ -3082,6 +3101,7 @@ internal fun EditorialCommunityNoteCard(
                     bubbleShape = RoundedCornerShape(18.dp),
                     bubbleColor = colors.elevatedSurface.copy(alpha = if (colors.isDark) 0.55f else 0.72f),
                     defaultBorder = null,
+                    displayMode = decorationDisplayMode,
                     modifier = Modifier.fillMaxWidth(),
                     bubbleModifier = Modifier.fillMaxWidth()
                 ) {
@@ -3097,7 +3117,10 @@ internal fun EditorialCommunityNoteCard(
                                 .width(3.dp)
                                 .height(42.dp)
                                 .clip(CircleShape)
-                                .background(colors.accentPrimary.copy(alpha = 0.65f))
+                                .background(
+                                    reviewCloudPalette?.quoteBorderColor
+                                        ?: colors.accentPrimary.copy(alpha = 0.65f)
+                                )
                         )
                         Text(
                             text = "“${review.reviewNotes}”",
@@ -3105,7 +3128,7 @@ internal fun EditorialCommunityNoteCard(
                                 fontStyle = FontStyle.Italic,
                                 lineHeight = 20.sp
                             ),
-                            color = colors.textPrimary.copy(alpha = 0.90f),
+                            color = reviewCloudPalette?.textColor ?: colors.textPrimary.copy(alpha = 0.90f),
                             maxLines = 6,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)

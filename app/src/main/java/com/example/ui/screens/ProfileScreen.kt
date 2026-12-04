@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -119,6 +120,7 @@ fun ProfileScreen(
     val communityReviews by viewModel.communityReviews.collectAsState()
     val collections by viewModel.collections.collectAsState()
     val preferences by viewModel.preferences.collectAsState()
+    val decorationDisplayMode by viewModel.commentDecorationDisplayMode.collectAsState()
 
     var showAvatarDialog by remember { mutableStateOf(false) }
     var showCustomProfileDialog by remember { mutableStateOf(false) }
@@ -895,6 +897,8 @@ fun ProfileScreen(
             currentUserId = profile?.id,
             equippedDecorationId = profile?.commentDecorationId,
             userXp = userXp,
+            displayMode = decorationDisplayMode,
+            onChangeDisplayMode = { mode -> viewModel.setCommentDecorationDisplayMode(mode) },
             onSelectDecoration = { selectedDecId ->
                 viewModel.equipCommentDecoration(selectedDecId, userXp)
             },
@@ -1134,11 +1138,11 @@ internal fun AvatarFramesDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .widthIn(max = 520.dp)
+                .heightIn(max = 700.dp)
                 .testTag("profile_avatar_frames_dialog")
         ) {
             Column(
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -1288,11 +1292,13 @@ internal fun AvatarFramesDialog(
                     }
                 }
 
-                // 3-Column Frame Grid (None + All Collector Frames)
+                // 3-Column Frame Grid (None + All Collector Frames) — only this grid scrolls
                 Column(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
                         .testTag("avatar_frames_grid")
                 ) {
                     rows.forEach { rowItems ->

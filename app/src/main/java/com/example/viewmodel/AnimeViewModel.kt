@@ -434,6 +434,17 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
         "anime_universe_customization_unlock_v1",
         android.content.Context.MODE_PRIVATE
     )
+    private val _commentDecorationDisplayMode = MutableStateFlow(
+        com.example.model.CommentDecorationDisplayMode.fromStorage(
+            customizationUnlockPrefs.getString("comment_dec_display_mode", "FULL")
+        )
+    )
+    val commentDecorationDisplayMode = _commentDecorationDisplayMode.asStateFlow()
+
+    fun setCommentDecorationDisplayMode(mode: com.example.model.CommentDecorationDisplayMode) {
+        _commentDecorationDisplayMode.value = mode
+        customizationUnlockPrefs.edit().putString("comment_dec_display_mode", mode.storageValue).apply()
+    }
     private val _franchiseSeasonOverrides = MutableStateFlow<Map<Int, com.example.model.FranchiseSeasonOverrideMode>>(
         loadSavedFranchiseOverrides()
     )
@@ -3083,6 +3094,33 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun syncOwnCommentDecorationAcrossCollections(
+        userId: String,
+        decorationId: String?
+    ) {
+        if (userId.isBlank()) return
+        val existingCached = chatProfileCache[userId]
+        if (existingCached != null) {
+            chatProfileCache[userId] = existingCached.copy(commentDecorationId = decorationId)
+        }
+        _discussionComments.value = _discussionComments.value.map { c ->
+            val updatedReply = if (c.replyTo?.authorUserId == userId) {
+                c.replyTo.copy(decorationId = decorationId)
+            } else c.replyTo
+            if (c.userId == userId) {
+                c.copy(commentDecorationId = decorationId, replyTo = updatedReply)
+            } else if (updatedReply != c.replyTo) {
+                c.copy(replyTo = updatedReply)
+            } else c
+        }
+        _communityReviews.value = _communityReviews.value.map { r ->
+            if (r.userId == userId) r.copy(commentDecorationId = decorationId) else r
+        }
+        _communityMembers.value = _communityMembers.value.map { m ->
+            if (m.userId == userId) m.copy(commentDecorationId = decorationId) else m
+        }
+    }
+
     fun equipCommentDecoration(decorationId: String?, userXp: Int) {
         val session = _authSession.value
         val current = _userProfile.value
@@ -3113,6 +3151,7 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
                     commentDecorationId = resolvedDec,
                     xp = nextXp
                 )
+                syncOwnCommentDecorationAcrossCollections(current.id, resolvedDec)
                 checkAndNotifyCustomizationUnlock(current.id, nextXp)
                 refreshCommunityData()
                 _userMessage.value = if (chosenDec != null) {
@@ -3240,7 +3279,8 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
                                     id = c.userId,
                                     username = c.username,
                                     avatarKey = c.avatarKey,
-                                    avatarUrl = c.avatarUrl
+                                    avatarUrl = c.avatarUrl,
+                                    commentDecorationId = c.commentDecorationId
                                 )
                             }
                         }
@@ -3290,7 +3330,8 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
                                 id = selfProfile.id,
                                 username = selfProfile.username,
                                 avatarKey = selfProfile.avatarKey,
-                                avatarUrl = selfProfile.avatarUrl
+                                avatarUrl = selfProfile.avatarUrl,
+                                commentDecorationId = selfProfile.commentDecorationId
                             )
                             chatProfileCache.containsKey(raw.userId) -> chatProfileCache[raw.userId]
                             else -> supabaseDiscussion.fetchUserProfileSnippet(session, raw.userId)?.also {
@@ -3302,7 +3343,8 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
                         val enriched = raw.copy(
                             username = resolvedProfile?.username ?: raw.username,
                             avatarKey = resolvedProfile?.avatarKey ?: raw.avatarKey,
-                            avatarUrl = resolvedProfile?.avatarUrl ?: raw.avatarUrl
+                            avatarUrl = resolvedProfile?.avatarUrl ?: raw.avatarUrl,
+                            commentDecorationId = resolvedProfile?.commentDecorationId ?: raw.commentDecorationId
                         )
                         _discussionComments.value = listOf(enriched) + _discussionComments.value
                         _discussionTotalCount.value = maxOf(_discussionComments.value.size, _discussionTotalCount.value + 1)

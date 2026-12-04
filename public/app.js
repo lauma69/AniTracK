@@ -88,21 +88,23 @@ const BUILT_IN_AVATAR_FRAMES = [
   { key: 'frame_15', name: 'Crimson Compass', img: '/assets/frames/frame_15.png', accent: '#F43F5E' }
 ];
 
+const COMMENT_DECORATION_CONFIG_VERSION = 1;
+
 const BUILT_IN_COMMENT_DECORATIONS = [
-  { id: 'dec_arlecchino', name: 'Arlecchino', subtitle: 'Crimson Hearth Flame', img: '/assets/decorations/dec_arlecchino.png', accent: '#EF4444' },
-  { id: 'dec_furina', name: 'Furina', subtitle: 'Hydro Encore Ribbon', img: '/assets/decorations/dec_furina.png', accent: '#38BDF8' },
-  { id: 'dec_flins', name: 'Flins', subtitle: 'Spectral Lantern Drift', img: '/assets/decorations/dec_flins.png', accent: '#60A5FA' },
-  { id: 'dec_linnea', name: 'Linnea', subtitle: 'Golden Crystal Trail', img: '/assets/decorations/dec_linnea.png', accent: '#F59E0B' },
-  { id: 'dec_citlali', name: 'Citlali', subtitle: 'Frost Starlight Drift', img: '/assets/decorations/dec_citlali.png', accent: '#C084FC' },
-  { id: 'dec_lauma', name: 'Lauma Spirit', subtitle: 'Lunar Antler Grove', img: '/assets/decorations/dec_lauma.png', accent: '#34D399' },
-  { id: 'dec_turbo_spark', name: 'Turbo Spark', subtitle: 'Volt Graffiti Burst', img: '/assets/decorations/dec_turbo_spark.png', accent: '#FACC15' },
-  { id: 'dec_tighnari', name: 'Tighnari', subtitle: 'Verdant Arrow Bloom', img: '/assets/decorations/dec_tighnari.png', accent: '#4ADE80' },
-  { id: 'dec_aino', name: 'Aino Mecha', subtitle: 'Bubble Workshop Pop', img: '/assets/decorations/dec_aino.png', accent: '#F472B6' },
-  { id: 'dec_boothill', name: 'Boothill', subtitle: 'Outlaw Starfire Shot', img: '/assets/decorations/dec_boothill.png', accent: '#FB7185' },
-  { id: 'dec_astral_orbit', name: 'Astral Orbit', subtitle: 'Celestial Ring Banner', img: '/assets/decorations/dec_astral_orbit.png', accent: '#818CF8' },
-  { id: 'dec_solar_grimoire', name: 'Solar Grimoire', subtitle: 'Sunlit Tome Crest', img: '/assets/decorations/dec_solar_grimoire.png', accent: '#FBBF24' },
-  { id: 'dec_clockwork_crest', name: 'Clockwork Crest', subtitle: 'Gilded Gear Emblem', img: '/assets/decorations/dec_clockwork_crest.png', accent: '#D97706' },
-  { id: 'dec_crimson_compass', name: 'Crimson Compass', subtitle: 'Rose Starlight Seal', img: '/assets/decorations/dec_crimson_compass.png', accent: '#E11D48' }
+  { id: 'dec_arlecchino', version: 1, name: 'Arlecchino', subtitle: 'Crimson Hearth Flame', img: '/assets/decorations/dec_arlecchino.png', accent: '#EF4444' },
+  { id: 'dec_furina', version: 1, name: 'Furina', subtitle: 'Hydro Encore Ribbon', img: '/assets/decorations/dec_furina.png', accent: '#38BDF8' },
+  { id: 'dec_flins', version: 1, name: 'Flins', subtitle: 'Spectral Lantern Drift', img: '/assets/decorations/dec_flins.png', accent: '#60A5FA' },
+  { id: 'dec_linnea', version: 1, name: 'Linnea', subtitle: 'Golden Crystal Trail', img: '/assets/decorations/dec_linnea.png', accent: '#F59E0B' },
+  { id: 'dec_citlali', version: 1, name: 'Citlali', subtitle: 'Frost Starlight Drift', img: '/assets/decorations/dec_citlali.png', accent: '#C084FC' },
+  { id: 'dec_lauma', version: 1, name: 'Lauma Spirit', subtitle: 'Lunar Antler Grove', img: '/assets/decorations/dec_lauma.png', accent: '#34D399' },
+  { id: 'dec_turbo_spark', version: 1, name: 'Turbo Spark', subtitle: 'Volt Graffiti Burst', img: '/assets/decorations/dec_turbo_spark.png', accent: '#FACC15' },
+  { id: 'dec_tighnari', version: 1, name: 'Tighnari', subtitle: 'Verdant Arrow Bloom', img: '/assets/decorations/dec_tighnari.png', accent: '#4ADE80' },
+  { id: 'dec_aino', version: 1, name: 'Aino Mecha', subtitle: 'Bubble Workshop Pop', img: '/assets/decorations/dec_aino.png', accent: '#F472B6' },
+  { id: 'dec_boothill', version: 1, name: 'Boothill', subtitle: 'Outlaw Starfire Shot', img: '/assets/decorations/dec_boothill.png', accent: '#FB7185' },
+  { id: 'dec_astral_orbit', version: 1, name: 'Astral Orbit', subtitle: 'Celestial Ring Banner', img: '/assets/decorations/dec_astral_orbit.png', accent: '#818CF8' },
+  { id: 'dec_solar_grimoire', version: 1, name: 'Solar Grimoire', subtitle: 'Sunlit Tome Crest', img: '/assets/decorations/dec_solar_grimoire.png', accent: '#FBBF24' },
+  { id: 'dec_clockwork_crest', version: 1, name: 'Clockwork Crest', subtitle: 'Gilded Gear Emblem', img: '/assets/decorations/dec_clockwork_crest.png', accent: '#D97706' },
+  { id: 'dec_crimson_compass', version: 1, name: 'Crimson Compass', subtitle: 'Rose Starlight Seal', img: '/assets/decorations/dec_crimson_compass.png', accent: '#E11D48' }
 ];
 
 const SANDRONE_IMAGE_SRC = '/assets/sandrone/sandrone.png';
@@ -962,7 +964,12 @@ const state = {
     watchlistLayout: savedPrefs.watchlistLayout || 'GRID',
     titleLanguage: savedPrefs.titleLanguage || 'ENGLISH',
     showAdultContent: Boolean(savedPrefs.showAdultContent),
-    reviewsVisibility: savedPrefs.reviewsVisibility || 'community'
+    reviewsVisibility: savedPrefs.reviewsVisibility || 'community',
+    commentDecorationDisplayMode: ['FULL', 'MINIMAL', 'CLASSIC'].includes(
+      String(savedPrefs.commentDecorationDisplayMode || '').toUpperCase()
+    )
+      ? String(savedPrefs.commentDecorationDisplayMode).toUpperCase()
+      : 'FULL'
   },
 
   // Auth State
@@ -1768,7 +1775,198 @@ function checkAndNotifyCustomizationUnlock(xpOverride = null) {
   return true;
 }
 
-// Reusable HoYoLAB-style Comment Decoration renderer with automatic viewer-based mirroring.
+function normalizeCommentDecorationDisplayMode(rawMode) {
+  const mode = String(rawMode || '').trim().toUpperCase();
+  if (mode === 'MINIMAL' || mode === 'CLASSIC' || mode === 'FULL') return mode;
+  return 'FULL';
+}
+
+function getCommentDecorationDisplayMode() {
+  return normalizeCommentDecorationDisplayMode(state.prefs?.commentDecorationDisplayMode);
+}
+
+const COMMENT_DECORATION_CLOUD_PALETTE_CACHE = new Map();
+
+function hexToRgbTuple(hexStr) {
+  const clean = String(hexStr || '').replace(/^#/, '').trim();
+  if (clean.length === 3) {
+    return [
+      parseInt(clean[0] + clean[0], 16) || 0,
+      parseInt(clean[1] + clean[1], 16) || 0,
+      parseInt(clean[2] + clean[2], 16) || 0
+    ];
+  }
+  if (clean.length === 6) {
+    return [
+      parseInt(clean.slice(0, 2), 16) || 0,
+      parseInt(clean.slice(2, 4), 16) || 0,
+      parseInt(clean.slice(4, 6), 16) || 0
+    ];
+  }
+  return [216, 183, 120];
+}
+
+function rgbToHslTuple(r, g, b) {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  let h = 0;
+  let s = 0;
+  const l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case rn:
+        h = (gn - bn) / d + (gn < bn ? 6 : 0);
+        break;
+      case gn:
+        h = (bn - rn) / d + 2;
+        break;
+      default:
+        h = (rn - gn) / d + 4;
+        break;
+    }
+    h /= 6;
+  }
+  return [Math.round(h * 360), Math.round(s * 100), Math.round(l * 100)];
+}
+
+function hslToRgbTuple(h, s, l) {
+  const hn = ((h % 360) + 360) % 360 / 360;
+  const sn = Math.max(0, Math.min(100, s)) / 100;
+  const ln = Math.max(0, Math.min(100, l)) / 100;
+  if (sn === 0) {
+    const v = Math.round(ln * 255);
+    return [v, v, v];
+  }
+  const hue2rgb = (p, q, t) => {
+    let tn = t;
+    if (tn < 0) tn += 1;
+    if (tn > 1) tn -= 1;
+    if (tn < 1 / 6) return p + (q - p) * 6 * tn;
+    if (tn < 1 / 2) return q;
+    if (tn < 2 / 3) return p + (q - p) * (2 / 3 - tn) * 6;
+    return p;
+  };
+  const q = ln < 0.5 ? ln * (1 + sn) : ln + sn - ln * sn;
+  const p = 2 * ln - q;
+  return [
+    Math.round(hue2rgb(p, q, hn + 1 / 3) * 255),
+    Math.round(hue2rgb(p, q, hn) * 255),
+    Math.round(hue2rgb(p, q, hn - 1 / 3) * 255)
+  ];
+}
+
+function computeWcagRelativeLuminance(r, g, b) {
+  const toLinear = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function computeWcagContrastRatio(lum1, lum2) {
+  const brightest = Math.max(lum1, lum2);
+  const darkest = Math.min(lum1, lum2);
+  return (brightest + 0.05) / (darkest + 0.05);
+}
+
+/**
+ * Automatically derives a theme-independent, WCAG-contrast-verified comment cloud palette
+ * directly from the single-source-of-truth decoration configuration.
+ */
+function deriveCommentDecorationCloudPalette(decorationId) {
+  const dec = getCommentDecorationPreset(decorationId);
+  if (!dec) return null;
+  const cacheKey = `${dec.id}@v${dec.version || COMMENT_DECORATION_CONFIG_VERSION}`;
+  if (COMMENT_DECORATION_CLOUD_PALETTE_CACHE.has(cacheKey)) {
+    return COMMENT_DECORATION_CLOUD_PALETTE_CACHE.get(cacheKey);
+  }
+
+  const [r, g, b] = hexToRgbTuple(dec.accent);
+  const [h, s] = rgbToHslTuple(r, g, b);
+  const compH = (h + 14) % 360;
+  const bgSatStart = Math.round(Math.min(62, Math.max(36, s * 0.62)));
+  const bgSatEnd = Math.round(Math.min(52, Math.max(28, s * 0.50)));
+  const bgLightStart = 20;
+  const bgLightEnd = 13;
+
+  const bgStart = `hsl(${h}, ${bgSatStart}%, ${bgLightStart}%)`;
+  const bgEnd = `hsl(${compH}, ${bgSatEnd}%, ${bgLightEnd}%)`;
+  const border = `hsla(${h}, ${Math.round(Math.min(92, Math.max(58, s * 0.86)))}%, 62%, 0.58)`;
+  const highlight = `hsla(${h}, ${Math.round(Math.min(96, Math.max(64, s * 0.90)))}%, 76%, 0.20)`;
+  const shadow = `hsla(${h}, ${Math.round(Math.min(84, Math.max(48, s * 0.78)))}%, 42%, 0.16)`;
+
+  const [midR, midG, midB] = hslToRgbTuple(h, Math.round((bgSatStart + bgSatEnd) / 2), Math.round((bgLightStart + bgLightEnd) / 2));
+  const bgLum = computeWcagRelativeLuminance(midR, midG, midB);
+  const lightTextLum = computeWcagRelativeLuminance(248, 250, 252);
+  const darkTextLum = computeWcagRelativeLuminance(17, 19, 26);
+  const useLightText = computeWcagContrastRatio(bgLum, lightTextLum) >= computeWcagContrastRatio(bgLum, darkTextLum);
+
+  const textPrimary = useLightText ? '#F8FAFC' : '#11131A';
+  const textSecondary = useLightText
+    ? `hsl(${h}, 30%, 80%)`
+    : `hsl(${h}, 34%, 26%)`;
+  const accentText = useLightText
+    ? `hsl(${h}, ${Math.round(Math.min(96, Math.max(72, s * 0.92)))}%, 78%)`
+    : `hsl(${h}, ${Math.round(Math.min(88, Math.max(58, s * 0.85)))}%, 28%)`;
+  const mentionBg = useLightText
+    ? `hsla(${h}, ${Math.round(Math.min(90, Math.max(58, s * 0.85)))}%, 64%, 0.24)`
+    : `hsla(${h}, 72%, 36%, 0.16)`;
+  const mentionText = useLightText
+    ? `hsl(${h}, 95%, 88%)`
+    : `hsl(${h}, 84%, 22%)`;
+  const quoteBg = useLightText
+    ? `hsla(${h}, 44%, 9%, 0.52)`
+    : `hsla(${h}, 36%, 94%, 0.75)`;
+  const quoteBorder = useLightText
+    ? `hsl(${h}, ${Math.round(Math.min(95, Math.max(62, s * 0.88)))}%, 68%)`
+    : `hsl(${h}, 76%, 36%)`;
+
+  const cssVars = [
+    `--dec-accent:${dec.accent}`,
+    `--dec-cloud-bg-start:${bgStart}`,
+    `--dec-cloud-bg-end:${bgEnd}`,
+    `--dec-cloud-border:${border}`,
+    `--dec-cloud-highlight:${highlight}`,
+    `--dec-cloud-shadow:${shadow}`,
+    `--dec-cloud-text:${textPrimary}`,
+    `--dec-cloud-subtext:${textSecondary}`,
+    `--dec-cloud-accent-text:${accentText}`,
+    `--dec-cloud-mention-bg:${mentionBg}`,
+    `--dec-cloud-mention-text:${mentionText}`,
+    `--dec-cloud-quote-bg:${quoteBg}`,
+    `--dec-cloud-quote-border:${quoteBorder}`
+  ].join(';');
+
+  const palette = {
+    id: dec.id,
+    version: dec.version || COMMENT_DECORATION_CONFIG_VERSION,
+    accent: dec.accent,
+    bgStart,
+    bgEnd,
+    border,
+    highlight,
+    shadow,
+    textPrimary,
+    textSecondary,
+    accentText,
+    mentionBg,
+    mentionText,
+    quoteBg,
+    quoteBorder,
+    useLightText,
+    cssVars
+  };
+  COMMENT_DECORATION_CLOUD_PALETTE_CACHE.set(cacheKey, palette);
+  return palette;
+}
+
+// Reusable HoYoLAB-style Comment Decoration renderer with automatic viewer-based mirroring
+// and Decoration-Synchronized Comment Cloud System (FULL, MINIMAL, CLASSIC display modes).
 // Author viewing own message (authorUserId === viewerUserId): original artwork on RIGHT (scaleX(1)).
 // Another user viewing message (authorUserId !== viewerUserId): horizontally mirrored artwork on LEFT (scaleX(-1)).
 // NEVER flips text, username, avatar, timestamps, or interactive controls.
@@ -1789,17 +1987,41 @@ function renderCommentDecorationBubbleHtml({
   decorationId,
   innerHtml,
   bubbleClasses = '',
-  stageClasses = ''
+  stageClasses = '',
+  displayModeOverride = null,
+  keepPreviewStageRigid = false
 }) {
   const dec = getCommentDecorationPreset(decorationId);
-  if (!dec) {
-    return `<div class="c-bubble ${bubbleClasses}">${innerHtml}</div>`;
-  }
+  const displayMode = normalizeCommentDecorationDisplayMode(displayModeOverride || getCommentDecorationDisplayMode());
   const orient = resolveCommentDecorationOrientation(authorUserId, viewerUserId);
   const sideClass = orient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left';
+
+  if (!dec || displayMode === 'CLASSIC') {
+    if (keepPreviewStageRigid) {
+      return `<div class="c-dec-stage ${sideClass} ${stageClasses}"><div class="c-bubble ${bubbleClasses}">${innerHtml}</div></div>`;
+    }
+    return `<div class="c-bubble ${bubbleClasses}">${innerHtml}</div>`;
+  }
+
+  const palette = deriveCommentDecorationCloudPalette(dec.id);
   const imgClass = orient.mirrored ? 'c-dec-artwork-img is-mirrored' : 'c-dec-artwork-img';
+
+  if (displayMode === 'MINIMAL') {
+    return `
+      <div class="c-dec-stage ${sideClass} ${keepPreviewStageRigid ? '' : 'is-minimal-stage'} ${stageClasses}" style="${palette ? palette.cssVars : `--dec-accent:${dec.accent};`}" data-comment-dec="${escapeHtml(dec.id)}" data-dec-mode="MINIMAL" data-dec-mirrored="${orient.mirrored ? '1' : '0'}">
+        <div class="c-bubble has-comment-dec is-minimal-dec ${sideClass} ${bubbleClasses}">
+          <div class="c-dec-minimal-crest ${sideClass}" aria-hidden="true">
+            <img class="c-dec-minimal-crest-img ${orient.mirrored ? 'is-mirrored' : ''}" src="${dec.img}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" />
+            <span class="c-dec-minimal-crest-name">${escapeHtml(dec.name)}</span>
+          </div>
+          ${innerHtml}
+        </div>
+      </div>
+    `;
+  }
+
   return `
-    <div class="c-dec-stage ${sideClass} ${stageClasses}" style="--dec-accent:${dec.accent};" data-comment-dec="${escapeHtml(dec.id)}" data-dec-mirrored="${orient.mirrored ? '1' : '0'}">
+    <div class="c-dec-stage ${sideClass} ${stageClasses}" style="${palette ? palette.cssVars : `--dec-accent:${dec.accent};`}" data-comment-dec="${escapeHtml(dec.id)}" data-dec-mode="FULL" data-dec-mirrored="${orient.mirrored ? '1' : '0'}">
       <div class="c-dec-artwork-layer" aria-hidden="true">
         <img
           class="${imgClass}"
@@ -1815,19 +2037,37 @@ function renderCommentDecorationBubbleHtml({
   `;
 }
 
+function resolveAuthorEffectiveDecorationId(authorUserId, fallbackDecorationId = null) {
+  const uid = String(authorUserId || '').trim();
+  if (uid && state.session?.userId && uid === state.session.userId) {
+    return normalizeCommentDecorationId(state.profile?.commentDecorationId ?? fallbackDecorationId);
+  }
+  if (uid && typeof DiscussionRealtimeManager !== 'undefined') {
+    const cached = DiscussionRealtimeManager.profileCache.get(uid);
+    if (cached && cached.comment_decoration_id !== undefined) {
+      return normalizeCommentDecorationId(cached.comment_decoration_id);
+    }
+  }
+  return normalizeCommentDecorationId(fallbackDecorationId);
+}
+
 function renderCompactReplyQuoteHtml(replyTo, viewerUserId, standalone = false) {
   if (!replyTo || (!replyTo.previewText && !replyTo.stickerCode)) return '';
-  const dec = getCommentDecorationPreset(replyTo.decorationId);
+  const displayMode = getCommentDecorationDisplayMode();
+  const resolvedDecId = resolveAuthorEffectiveDecorationId(replyTo.authorUserId, replyTo.decorationId);
+  const dec = displayMode === 'CLASSIC' ? null : getCommentDecorationPreset(resolvedDecId);
+  const palette = dec ? deriveCommentDecorationCloudPalette(dec.id) : null;
   const orient = dec ? resolveCommentDecorationOrientation(replyTo.authorUserId, viewerUserId) : null;
-  const decBadgeHtml = dec
-    ? `<span class="c-quote-dec-strip ${orient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left'}" aria-hidden="true" data-reply-dec-mirrored="${orient.mirrored ? '1' : '0'}">
-         <img class="c-quote-dec-img ${orient.mirrored ? 'is-mirrored' : ''}" src="${dec.img}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" />
-       </span>`
-    : '';
+  const decBadgeHtml =
+    dec && displayMode === 'FULL'
+      ? `<span class="c-quote-dec-strip ${orient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left'}" aria-hidden="true" data-reply-dec-mirrored="${orient.mirrored ? '1' : '0'}">
+           <img class="c-quote-dec-img ${orient.mirrored ? 'is-mirrored' : ''}" src="${dec.img}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" />
+         </span>`
+      : '';
   return `<button
        type="button"
        class="c-quote-preview ${standalone ? 'standalone-quote' : ''} ${dec ? 'has-quote-dec' : ''}"
-       ${dec ? `style="--dec-accent:${dec.accent};"` : ''}
+       ${palette ? `style="${palette.cssVars}"` : ''}
        data-jump-comment="${escapeHtml(replyTo.messageId || '')}"
        title="Jump to quoted message"
      >
@@ -8671,10 +8911,12 @@ const DiscussionRealtimeManager = {
         const existing = this.profileCache.get(m.user_id);
         const keepExistingFrame =
           existing && extractAvatarFrameKey(existing.avatar_key) && !extractAvatarFrameKey(normalizedKey);
+        const incomingDec = normalizeCommentDecorationId(m.comment_decoration_id || m.commentDecorationId);
         this.profileCache.set(m.user_id, {
           username: m.username,
           avatar_key: keepExistingFrame ? existing.avatar_key : normalizedKey,
-          avatar_url: m.avatar_url || null
+          avatar_url: m.avatar_url || null,
+          comment_decoration_id: incomingDec !== null ? incomingDec : (existing?.comment_decoration_id ?? null)
         });
       }
     }
@@ -8682,8 +8924,13 @@ const DiscussionRealtimeManager = {
 
   async hydrateProfilesForMessages(list) {
     const msgs = Array.isArray(list) ? list : [];
-    const userIds = Array.from(new Set(msgs.map((m) => m?.user_id).filter(Boolean)));
-    if (userIds.length > 0 && state.session) {
+    const userIdsSet = new Set();
+    msgs.forEach((m) => {
+      if (m?.user_id) userIdsSet.add(m.user_id);
+      if (m?.replyTo?.authorUserId) userIdsSet.add(m.replyTo.authorUserId);
+    });
+    const userIds = Array.from(userIdsSet);
+    if (userIds.length > 0) {
       try {
         const rows = await supabaseRequest(
           `/rest/v1/profiles?id=in.(${userIds.map((id) => encodeURIComponent(id)).join(',')})&select=*`,
@@ -8712,10 +8959,22 @@ const DiscussionRealtimeManager = {
       const resolvedUsername = isOwn
         ? (state.profile?.username || cached?.username || m.username || 'Member')
         : (cached?.username || m.username || 'Member');
+      const resolvedDecorationId = isOwn
+        ? normalizeCommentDecorationId(state.profile?.commentDecorationId ?? cached?.comment_decoration_id ?? m.comment_decoration_id)
+        : normalizeCommentDecorationId(cached && cached.comment_decoration_id !== undefined ? cached.comment_decoration_id : m.comment_decoration_id);
+      let nextReplyTo = m.replyTo || null;
+      if (nextReplyTo && nextReplyTo.authorUserId) {
+        nextReplyTo = {
+          ...nextReplyTo,
+          decorationId: resolveAuthorEffectiveDecorationId(nextReplyTo.authorUserId, nextReplyTo.decorationId)
+        };
+      }
       return {
         ...m,
         username: resolvedUsername,
-        avatar_key: resolvedAvatarKey
+        avatar_key: resolvedAvatarKey,
+        comment_decoration_id: resolvedDecorationId,
+        replyTo: nextReplyTo
       };
     });
   },
@@ -8819,6 +9078,7 @@ const DiscussionRealtimeManager = {
                 username: sender.username,
                 avatar_key: sender.avatar_key,
                 avatar_url: sender.avatar_url,
+                comment_decoration_id: sender.comment_decoration_id,
                 source_type: 'comment',
                 mentions: []
               }
@@ -8832,19 +9092,38 @@ const DiscussionRealtimeManager = {
           } else if (evType === 'UPDATE' && table === 'profiles' && rec && rec.id) {
             const nextAvatarKey = normalizeAvatarCompositeKey(rec.avatar_key, rec.avatar_url, rec.avatar_frame);
             const nextUsername = rec.username || this.profileCache.get(rec.id)?.username || 'Member';
+            const nextCommentDec = normalizeCommentDecorationId(rec.comment_decoration_id);
             this.profileCache.set(rec.id, {
               username: nextUsername,
               avatar_key: nextAvatarKey,
-              avatar_url: rec.avatar_url || null
+              avatar_url: rec.avatar_url || null,
+              comment_decoration_id: nextCommentDec
             });
             let changed = false;
             if (Array.isArray(state.discussion.comments)) {
               state.discussion.comments = state.discussion.comments.map((m) => {
+                let updatedMsg = m;
                 if (m.user_id === rec.id) {
                   changed = true;
-                  return { ...m, username: nextUsername, avatar_key: nextAvatarKey };
+                  updatedMsg = {
+                    ...updatedMsg,
+                    username: nextUsername,
+                    avatar_key: nextAvatarKey,
+                    comment_decoration_id: nextCommentDec
+                  };
                 }
-                return m;
+                if (updatedMsg.replyTo && updatedMsg.replyTo.authorUserId === rec.id) {
+                  changed = true;
+                  updatedMsg = {
+                    ...updatedMsg,
+                    replyTo: {
+                      ...updatedMsg.replyTo,
+                      senderName: nextUsername,
+                      decorationId: nextCommentDec
+                    }
+                  };
+                }
+                return updatedMsg;
               });
             }
             if (Array.isArray(state.communityReviews)) {
@@ -8852,6 +9131,7 @@ const DiscussionRealtimeManager = {
                 if (r && r.user_id === rec.id) {
                   r.username = nextUsername;
                   r.avatar_key = nextAvatarKey;
+                  r.comment_decoration_id = nextCommentDec;
                   changed = true;
                 }
               });
@@ -10552,7 +10832,6 @@ function renderHomeScreen() {
     accentTitleTail: 'UNIVERSE',
     subtitle: 'WEEKLY SCHEDULE',
     actionsHtml: `
-      ${isTauriAppEnvironment() ? '' : `<button class="app-icon-btn" data-nav="downloads" title="Download Applications">${SVG_ICONS.download}</button>`}
       <button class="app-icon-btn" id="btn-open-quick-search" title="Quick Search">${SVG_ICONS.search}</button>
     `
   });
@@ -12391,6 +12670,22 @@ function renderSettingsScreen() {
                             </div>
                             <span style="color:var(--accent-primary);font-size:18px;">›</span>
                           </button>
+
+                          <div style="margin-top:4px;">
+                            <div class="micro-label" style="color:var(--accent-primary);margin-bottom:6px;">COMMENT DECORATION DISPLAY</div>
+                            <div class="comment-dec-mode-segmented">
+                              ${[
+                                { id: 'FULL', label: 'Full Decoration' },
+                                { id: 'MINIMAL', label: 'Minimal' },
+                                { id: 'CLASSIC', label: 'Classic' }
+                              ]
+                                .map((m) => {
+                                  const activeMode = getCommentDecorationDisplayMode();
+                                  return `<button type="button" class="comment-dec-mode-pill ${activeMode === m.id ? 'active' : ''}" data-set-comment-dec-mode="${m.id}">${escapeHtml(m.label)}</button>`;
+                                })
+                                .join('')}
+                            </div>
+                          </div>
                         </div>
                       </div>
                     `;
@@ -12890,13 +13185,19 @@ function renderAnimeDiscussionSection(anime, options = {}) {
                   const effectiveUsername = isMine
                     ? (state.profile.username || cachedProfile?.username || c.username || 'Member')
                     : (cachedProfile?.username || c.username || 'Member');
-                  const messageDecorationId = normalizeCommentDecorationId(c.comment_decoration_id);
+                  const messageDecorationId = resolveAuthorEffectiveDecorationId(c.user_id, c.comment_decoration_id);
+                  const displayMode = getCommentDecorationDisplayMode();
+                  const activeMsgPalette =
+                    displayMode !== 'CLASSIC' && messageDecorationId
+                      ? deriveCommentDecorationCloudPalette(messageDecorationId)
+                      : null;
                   const timestampText = `${formatDiscussionTimestamp(c.created_at)}${c.updated_at && c.updated_at !== c.created_at ? ' • edited' : ''}`;
 
                   return `
                     <div class="c-msg-group ${isCommentHighlighted ? 'highlight-pulse' : ''}" id="discussion-comment-${escapeHtml(c.id)}">
                       <div
-                        class="c-msg ${isMine ? 'mine' : ''} ${messageDecorationId ? 'has-dec-msg' : ''}"
+                        class="c-msg ${isMine ? 'mine' : ''} ${activeMsgPalette ? 'has-dec-msg' : ''}"
+                        ${activeMsgPalette ? `style="${activeMsgPalette.cssVars}"` : ''}
                         data-ctx-comment="${escapeHtml(c.id)}"
                         data-ctx-source="${escapeHtml(c.source_type || 'comment')}"
                         data-ctx-uid="${escapeHtml(c.user_id)}"
@@ -12976,19 +13277,30 @@ function renderAnimeDiscussionSection(anime, options = {}) {
 
               ${
                 d.activeReplyTarget
-                  ? `
-                    <div class="chat-reply-banner">
-                      <div class="chat-reply-banner-quote">
-                        <span>Replying to <strong>@${escapeHtml(d.activeReplyTarget.senderName)}</strong></span>
-                        ${
-                          d.activeReplyTarget.previewText || d.activeReplyTarget.stickerCode
-                            ? `<span class="chat-reply-banner-snippet">${renderQuotedPreviewContentHtml(d.activeReplyTarget.previewText, d.activeReplyTarget.stickerCode)}</span>`
-                            : ''
-                        }
-                      </div>
-                      <button type="button" class="c-micro-action" id="btn-cancel-reply-composer" style="color:var(--accent-primary);flex-shrink:0;">✕ Cancel</button>
-                    </div>
-                  `
+                  ? (() => {
+                      const replyDecId = resolveAuthorEffectiveDecorationId(
+                        d.activeReplyTarget.authorUserId,
+                        d.activeReplyTarget.decorationId
+                      );
+                      const replyMode = getCommentDecorationDisplayMode();
+                      const replyPalette =
+                        replyMode !== 'CLASSIC' && replyDecId
+                          ? deriveCommentDecorationCloudPalette(replyDecId)
+                          : null;
+                      return `
+                        <div class="chat-reply-banner ${replyPalette ? 'has-reply-dec' : ''}" ${replyPalette ? `style="${replyPalette.cssVars}"` : ''}>
+                          <div class="chat-reply-banner-quote">
+                            <span>Replying to <strong>@${escapeHtml(d.activeReplyTarget.senderName)}</strong></span>
+                            ${
+                              d.activeReplyTarget.previewText || d.activeReplyTarget.stickerCode
+                                ? `<span class="chat-reply-banner-snippet">${renderQuotedPreviewContentHtml(d.activeReplyTarget.previewText, d.activeReplyTarget.stickerCode)}</span>`
+                                : ''
+                            }
+                          </div>
+                          <button type="button" class="c-micro-action" id="btn-cancel-reply-composer" style="color:var(--accent-primary);flex-shrink:0;">✕ Cancel</button>
+                        </div>
+                      `;
+                    })()
                   : ''
               }
 
@@ -14165,58 +14477,41 @@ function renderModals() {
   if (state.showAvatarFramesModal) {
     const avPreset = getAvatarPreset(state.profile.avatarKey);
     const activeFrameKey = extractAvatarFrameKey(state.profile.avatarKey);
-    const activeFrame = getAvatarFramePreset(state.profile.avatarKey);
+    const previewFrameKey =
+      state.avatarFramePreviewKey !== undefined ? state.avatarFramePreviewKey : activeFrameKey;
+    const previewCompositeKey = composeAvatarKey(normalizeAvatarKey(state.profile.avatarKey), previewFrameKey);
+    const previewFrame = getAvatarFramePreset(previewFrameKey);
     const userXp = getUserXp();
     const framesUnlocked = userXp >= AVATAR_FRAME_UNLOCK_XP;
-    const remainingXp = Math.max(0, AVATAR_FRAME_UNLOCK_XP - userXp);
-    const xpProgressPct = Math.min(100, Math.round((userXp / AVATAR_FRAME_UNLOCK_XP) * 100));
 
     return `
       <div class="modal-backdrop" id="modal-backdrop">
         <div class="modal-sheet avatar-frames-modal-sheet" onclick="event.stopPropagation()">
-          <div class="avatar-frames-header" style="align-items:center;">
-            <div>
-              <div class="micro-label" style="color:var(--accent-primary);letter-spacing:2px;">COLLECTOR COSMETICS</div>
-              <h3 class="serif-heading" style="font-size:25px;margin-top:2px;">Avatar Frames</h3>
+          <div class="avatar-frames-header" style="align-items:center;flex-shrink:0;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <h3 class="serif-heading" style="font-size:24px;margin:0;">Avatar Frames</h3>
+              <span class="avatar-frames-status-pill ${framesUnlocked ? 'unlocked' : 'locked'}">
+                ${framesUnlocked ? `★ ${userXp} XP • UNLOCKED` : `🔒 ${userXp} / ${AVATAR_FRAME_UNLOCK_XP} XP`}
+              </span>
             </div>
             <button type="button" class="hub-close" id="btn-close-modal" aria-label="Close">✕</button>
           </div>
 
-          <div class="avatar-frames-hero-preview">
-            ${renderAvatarCircle(state.profile.avatarKey, state.profile.username || 'A', 84)}
+          <div class="avatar-frames-hero-preview" id="avatar-frames-hero-preview-box">
+            ${renderAvatarCircle(previewCompositeKey, state.profile.username || 'A', 84)}
             <div style="text-align:center;">
-              <div style="font-size:14px;font-weight:700;color:var(--text-primary);">
-                ${activeFrame ? escapeHtml(activeFrame.name) : 'No Frame Equipped'}
-              </div>
-              <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">
-                Usable on all avatars • Visible to all users
+              <div style="font-size:14px;font-weight:700;color:var(--text-primary);" id="avatar-frames-preview-title">
+                ${previewFrame ? escapeHtml(previewFrame.name) : 'No Frame Equipped'}
               </div>
             </div>
-            <span class="avatar-frames-status-pill ${framesUnlocked ? 'unlocked' : 'locked'}">
-              ${framesUnlocked ? `★ ${userXp} XP • UNLOCKED` : `🔒 ${userXp} / ${AVATAR_FRAME_UNLOCK_XP} XP`}
-            </span>
-          </div>
-
-          <p class="avatar-frames-desc" style="margin-bottom:8px;text-align:center;">
-            ${
-              framesUnlocked
-                ? `You have 50+ XP! Equip any of the ${BUILT_IN_AVATAR_FRAMES.length} frames below across any avatar — visible to everyone in Community & Chat.`
-                : `Unlock all ${BUILT_IN_AVATAR_FRAMES.length} collector frames & all ${BUILT_IN_COMMENT_DECORATIONS.length} comment decorations together at ${CUSTOMIZATION_UNLOCK_XP} XP (${remainingXp} XP remaining).`
-            }
-          </p>
-
-          <div class="avatar-frames-progress-wrap">
-            <div class="avatar-frames-progress-track">
-              <div class="avatar-frames-progress-fill" style="width:${xpProgressPct}%;"></div>
-            </div>
-            <span class="avatar-frames-progress-label tabular-num">${Math.min(userXp, AVATAR_FRAME_UNLOCK_XP)}/${AVATAR_FRAME_UNLOCK_XP} XP</span>
           </div>
 
           <div class="avatar-frames-grid avatar-frames-modal-grid">
             <button
               type="button"
-              class="avatar-frame-tile ${!activeFrameKey ? 'selected' : ''}"
+              class="avatar-frame-tile ${!previewFrameKey ? 'selected' : ''}"
               data-pick-avatar-frame=""
+              onmousedown="event.preventDefault()"
               title="Use default portrait without a frame"
             >
               <div class="avatar-frame-preview-stage">
@@ -14229,20 +14524,22 @@ function renderModals() {
             </button>
 
             ${BUILT_IN_AVATAR_FRAMES.map((fr) => {
-              const isSelected = activeFrameKey === fr.key;
+              const isSelected = previewFrameKey === fr.key;
+              const isEquipped = activeFrameKey === fr.key;
               return `
                 <button
                   type="button"
                   class="avatar-frame-tile ${isSelected ? 'selected' : ''} ${!framesUnlocked ? 'is-locked' : ''}"
                   data-pick-avatar-frame="${fr.key}"
-                  title="${framesUnlocked ? `Equip ${escapeHtml(fr.name)}` : `Requires ${AVATAR_FRAME_UNLOCK_XP} XP to unlock`}"
+                  onmousedown="event.preventDefault()"
+                  title="${framesUnlocked ? `Equip ${escapeHtml(fr.name)}` : `Preview ${escapeHtml(fr.name)} (Requires ${AVATAR_FRAME_UNLOCK_XP} XP)`}"
                 >
                   <div class="avatar-frame-preview-stage">
                     <div class="avatar-frame-preview-circle" style="background:linear-gradient(135deg,${avPreset.c1},${avPreset.c2});">
                       <img src="${avPreset.img}" alt="" onerror="${AVATAR_IMG_ONERROR}" />
                     </div>
                     <img class="avatar-frame-overlay" src="${fr.img}" alt="${escapeHtml(fr.name)}" onerror="${AVATAR_IMG_ONERROR}" style="width:82px;height:82px;" />
-                    ${isSelected ? `<div class="avatar-frame-check-badge">✓</div>` : ''}
+                    ${isEquipped ? `<div class="avatar-frame-check-badge">✓</div>` : ''}
                     ${!framesUnlocked ? `<div class="avatar-frame-lock-badge" aria-label="Locked">🔒</div>` : ''}
                   </div>
                   <span class="avatar-frame-tile-name">${escapeHtml(fr.name)}</span>
@@ -14262,11 +14559,13 @@ function renderModals() {
         ? normalizeCommentDecorationId(state.commentDecorationPreviewId)
         : equippedDecId || BUILT_IN_COMMENT_DECORATIONS[0].id;
     const previewDec = getCommentDecorationPreset(previewDecId);
-    const equippedDec = getCommentDecorationPreset(equippedDecId);
+    const activeDisplayMode = getCommentDecorationDisplayMode();
+    const previewPalette =
+      previewDec && activeDisplayMode !== 'CLASSIC'
+        ? deriveCommentDecorationCloudPalette(previewDec.id)
+        : null;
     const userXp = getUserXp();
     const isUnlocked = userXp >= CUSTOMIZATION_UNLOCK_XP;
-    const remainingXp = Math.max(0, CUSTOMIZATION_UNLOCK_XP - userXp);
-    const xpProgressPct = Math.min(100, Math.round((userXp / CUSTOMIZATION_UNLOCK_XP) * 100));
     const displayName = state.session ? state.profile.username || 'Member' : 'Guest Tracker';
     const previewAuthorId = state.session?.userId || 'preview_author_self';
     const previewOtherViewerId = 'preview_other_viewer_id';
@@ -14275,7 +14574,7 @@ function renderModals() {
     return `
       <div class="modal-backdrop" id="modal-backdrop">
         <div class="modal-sheet comment-dec-modal-sheet" onclick="event.stopPropagation()">
-          <div class="avatar-frames-header" style="align-items:center;margin-bottom:10px;">
+          <div class="avatar-frames-header" style="align-items:center;margin-bottom:10px;flex-shrink:0;">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <h3 class="serif-heading" style="font-size:24px;margin:0;">Comment Decorations</h3>
               <span class="avatar-frames-status-pill ${isUnlocked ? 'unlocked' : 'locked'}">
@@ -14285,10 +14584,10 @@ function renderModals() {
             <button type="button" class="hub-close" id="btn-close-modal" aria-label="Close">✕</button>
           </div>
 
-          <div class="comment-dec-live-preview-box">
+          <div class="comment-dec-live-preview-box" id="comment-dec-live-preview-box">
             <div class="comment-dec-preview-lanes">
               <div class="comment-dec-preview-lane">
-                <div class="c-msg mine ${previewDec ? 'has-dec-msg' : ''}" style="margin:0;">
+                <div class="c-msg mine ${previewPalette ? 'has-dec-msg' : ''}" ${previewPalette ? `style="${previewPalette.cssVars}"` : ''} style="margin:0;">
                   <div class="c-msg-avatar-wrap">${renderAvatarCircle(state.profile.avatarKey, displayName, 30)}</div>
                   <div class="c-bubble-wrap">
                     <div class="c-user mine">
@@ -14299,6 +14598,7 @@ function renderModals() {
                       authorUserId: previewAuthorId,
                       viewerUserId: previewAuthorId,
                       decorationId: previewDecId,
+                      keepPreviewStageRigid: true,
                       innerHtml: `<div class="c-bubble-body-text">That finale animation was unreal!</div>`
                     })}
                   </div>
@@ -14306,7 +14606,7 @@ function renderModals() {
               </div>
 
               <div class="comment-dec-preview-lane">
-                <div class="c-msg ${previewDec ? 'has-dec-msg' : ''}" style="margin:0;">
+                <div class="c-msg ${previewPalette ? 'has-dec-msg' : ''}" ${previewPalette ? `style="${previewPalette.cssVars}"` : ''} style="margin:0;">
                   <div class="c-msg-avatar-wrap">${renderAvatarCircle(state.profile.avatarKey, displayName, 30)}</div>
                   <div class="c-bubble-wrap">
                     <div class="c-user">
@@ -14317,6 +14617,7 @@ function renderModals() {
                       authorUserId: previewAuthorId,
                       viewerUserId: previewOtherViewerId,
                       decorationId: previewDecId,
+                      keepPreviewStageRigid: true,
                       innerHtml: `<div class="c-bubble-body-text">That finale animation was unreal!</div>`
                     })}
                   </div>
@@ -14324,29 +14625,45 @@ function renderModals() {
               </div>
             </div>
 
-            <div class="comment-dec-live-preview-actions">
-              ${
-                equippedDecId
-                  ? `<button type="button" class="btn-secondary" data-equip-comment-dec="" style="height:34px;padding:0 12px;font-size:12px;">Remove</button>`
-                  : ''
-              }
-              <button
-                type="button"
-                class="btn-primary"
-                data-equip-comment-dec="${escapeHtml(previewDecId || '')}"
-                style="height:34px;padding:0 16px;font-size:12px;"
-                ${isPreviewCurrentlyEquipped ? 'disabled' : ''}
-              >
+            <div class="comment-dec-live-preview-actions" style="justify-content:space-between;flex-wrap:wrap;">
+              <div class="comment-dec-mode-segmented compact">
+                ${[
+                  { id: 'FULL', label: 'Full' },
+                  { id: 'MINIMAL', label: 'Minimal' },
+                  { id: 'CLASSIC', label: 'Classic' }
+                ]
+                  .map(
+                    (m) =>
+                      `<button type="button" class="comment-dec-mode-pill ${activeDisplayMode === m.id ? 'active' : ''}" data-set-comment-dec-mode="${m.id}" onmousedown="event.preventDefault()">${escapeHtml(m.label)}</button>`
+                  )
+                  .join('')}
+              </div>
+
+              <div style="display:flex;align-items:center;gap:8px;">
                 ${
-                  isPreviewCurrentlyEquipped
-                    ? '✓ Equipped'
-                    : !previewDecId
-                    ? 'Use None'
-                    : isUnlocked
-                    ? 'Equip'
-                    : `🔒 ${CUSTOMIZATION_UNLOCK_XP} XP`
+                  equippedDecId
+                    ? `<button type="button" class="btn-secondary" data-equip-comment-dec="" onmousedown="event.preventDefault()" style="height:34px;padding:0 12px;font-size:12px;">Remove</button>`
+                    : ''
                 }
-              </button>
+                <button
+                  type="button"
+                  class="btn-primary"
+                  data-equip-comment-dec="${escapeHtml(previewDecId || '')}"
+                  onmousedown="event.preventDefault()"
+                  style="height:34px;padding:0 16px;font-size:12px;"
+                  ${isPreviewCurrentlyEquipped ? 'disabled' : ''}
+                >
+                  ${
+                    isPreviewCurrentlyEquipped
+                      ? '✓ Equipped'
+                      : !previewDecId
+                      ? 'Use None'
+                      : isUnlocked
+                      ? 'Equip'
+                      : `🔒 ${CUSTOMIZATION_UNLOCK_XP} XP`
+                  }
+                </button>
+              </div>
             </div>
           </div>
 
@@ -14355,6 +14672,7 @@ function renderModals() {
               type="button"
               class="comment-dec-card ${!previewDecId ? 'is-previewing' : ''} ${!equippedDecId ? 'is-equipped' : ''}"
               data-preview-comment-dec=""
+              onmousedown="event.preventDefault()"
             >
               <div class="comment-dec-card-art is-none">
                 <span>None</span>
@@ -14374,6 +14692,7 @@ function renderModals() {
                   class="comment-dec-card ${isPreviewing ? 'is-previewing' : ''} ${isEquipped ? 'is-equipped' : ''} ${!isUnlocked ? 'is-locked' : ''}"
                   style="--dec-accent:${dec.accent};"
                   data-preview-comment-dec="${escapeHtml(dec.id)}"
+                  onmousedown="event.preventDefault()"
                   title="${isUnlocked ? `Preview ${escapeHtml(dec.name)}` : `Preview ${escapeHtml(dec.name)} (Unlocks at ${CUSTOMIZATION_UNLOCK_XP} XP)`}"
                 >
                   <div class="comment-dec-card-art">
@@ -14506,21 +14825,24 @@ function renderModals() {
                                 const revDisplayName = isMyRev
                                   ? (state.profile.username || cachedRevProf?.username || rev.username || 'Member')
                                   : (cachedRevProf?.username || rev.username || 'Member');
-                                const revDec = getCommentDecorationPreset(rev.comment_decoration_id);
+                                const revDecId = resolveAuthorEffectiveDecorationId(rev.user_id, rev.comment_decoration_id);
+                                const revDisplayMode = getCommentDecorationDisplayMode();
+                                const revDec = revDisplayMode === 'CLASSIC' ? null : getCommentDecorationPreset(revDecId);
+                                const revPalette = revDec ? deriveCommentDecorationCloudPalette(revDec.id) : null;
                                 const revOrient = revDec
                                   ? resolveCommentDecorationOrientation(rev.user_id, state.session?.userId)
                                   : null;
                                 return `
                                   <div
-                                    class="community-comment-item ${revDec ? `has-review-dec ${revOrient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left'}` : ''}"
-                                    ${revDec ? `style="--dec-accent:${revDec.accent};"` : ''}
+                                    class="community-comment-item ${revDec ? `has-review-dec ${revDisplayMode === 'MINIMAL' ? 'is-minimal-review-dec' : ''} ${revOrient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left'}` : ''}"
+                                    ${revPalette ? `style="${revPalette.cssVars}"` : ''}
                                     data-ctx-comm-note="1"
                                     data-ctx-uid="${escapeHtml(rev.user_id || '')}"
                                     data-ctx-name="${escapeHtml(revDisplayName)}"
                                     data-ctx-av="${escapeHtml(revAvatarKey)}"
                                   >
                                     ${
-                                      revDec
+                                      revDec && revDisplayMode === 'FULL'
                                         ? `<div class="c-review-dec-banner ${revOrient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left'}" aria-hidden="true" data-dec-mirrored="${revOrient.mirrored ? '1' : '0'}">
                                              <img class="c-dec-artwork-img ${revOrient.mirrored ? 'is-mirrored' : ''}" src="${revDec.img}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" />
                                            </div>`
@@ -14530,8 +14852,8 @@ function renderModals() {
                                       <div style="display:flex;align-items:center;gap:10px;min-width:0;overflow:visible;">
                                         ${renderAvatarCircle(revAvatarKey, revDisplayName, 34)}
                                         <div style="min-width:0;">
-                                          <div style="font-size:14px;font-weight:600;color:var(--text-primary);">${escapeHtml(revDisplayName)}</div>
-                                          <div style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(formatReviewDate(rev.updated_at))}</div>
+                                          <div style="font-size:14px;font-weight:600;color:${revPalette ? 'var(--dec-cloud-accent-text)' : 'var(--text-primary)'};">${escapeHtml(revDisplayName)}</div>
+                                          <div style="font-size:11.5px;color:${revPalette ? 'var(--dec-cloud-subtext)' : 'var(--text-muted)'};">${escapeHtml(formatReviewDate(rev.updated_at))}</div>
                                         </div>
                                       </div>
                                       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
@@ -14736,7 +15058,7 @@ function renderApp() {
   const root = document.getElementById('app');
   if (!root) return;
 
-  if (isTauriAppEnvironment() && state.tab === 'downloads') {
+  if (state.tab === 'downloads') {
     state.tab = 'home';
   }
 
@@ -14747,6 +15069,8 @@ function renderApp() {
   const prevScrollY = window.scrollY;
   const prevCommListScroll = document.querySelector('.community-comments-list')?.scrollTop ?? null;
   const prevModalDiscScroll = document.querySelector('.community-modal-discussion-scroll')?.scrollTop ?? null;
+  const prevAvatarFramesGridScroll = document.querySelector('.avatar-frames-modal-grid')?.scrollTop ?? null;
+  const prevCommentDecGridScroll = document.querySelector('.comment-dec-gallery-grid')?.scrollTop ?? null;
   const prevHScrollMap = new Map();
   document.querySelectorAll('[data-hscroll-key]').forEach((el) => {
     const key = el.getAttribute('data-hscroll-key');
@@ -14918,6 +15242,14 @@ function renderApp() {
   if (prevModalDiscScroll !== null) {
     const modalDiscEl = document.querySelector('.community-modal-discussion-scroll');
     if (modalDiscEl) modalDiscEl.scrollTop = prevModalDiscScroll;
+  }
+  if (prevAvatarFramesGridScroll !== null) {
+    const afGridEl = document.querySelector('.avatar-frames-modal-grid');
+    if (afGridEl) afGridEl.scrollTop = prevAvatarFramesGridScroll;
+  }
+  if (prevCommentDecGridScroll !== null) {
+    const cdGridEl = document.querySelector('.comment-dec-gallery-grid');
+    if (cdGridEl) cdGridEl.scrollTop = prevCommentDecGridScroll;
   }
   if (sameTab && prevScrollY > 0) {
     window.scrollTo(0, prevScrollY);
@@ -18094,13 +18426,60 @@ function bindAppEvents() {
       });
     }
     if (typeof DiscussionRealtimeManager !== 'undefined') {
+      const existing = DiscussionRealtimeManager.profileCache.get(myId) || {};
       DiscussionRealtimeManager.profileCache.set(myId, {
+        ...existing,
         username: state.profile?.username || state.session?.username || 'Member',
         avatar_key: compositeKey,
-        avatar_url: null
+        avatar_url: null,
+        comment_decoration_id: normalizeCommentDecorationId(state.profile?.commentDecorationId ?? existing.comment_decoration_id)
       });
     }
   };
+
+  const syncOwnCommentDecorationAcrossViews = (decorationId) => {
+    const myId = state.session?.userId;
+    const normDec = normalizeCommentDecorationId(decorationId);
+    if (!myId) return;
+    if (Array.isArray(state.communityReviews)) {
+      state.communityReviews.forEach((r) => {
+        if (r && r.user_id === myId) r.comment_decoration_id = normDec;
+      });
+    }
+    if (Array.isArray(state.discussion?.comments)) {
+      state.discussion.comments.forEach((c) => {
+        if (!c) return;
+        if (c.user_id === myId) c.comment_decoration_id = normDec;
+        if (c.replyTo && c.replyTo.authorUserId === myId) {
+          c.replyTo.decorationId = normDec;
+        }
+      });
+    }
+    if (typeof DiscussionRealtimeManager !== 'undefined') {
+      const existing = DiscussionRealtimeManager.profileCache.get(myId) || {};
+      DiscussionRealtimeManager.profileCache.set(myId, {
+        ...existing,
+        username: state.profile?.username || existing.username || 'Member',
+        avatar_key: state.profile?.avatarKey || existing.avatar_key || 'avatar_1',
+        comment_decoration_id: normDec
+      });
+    }
+  };
+
+  document.querySelectorAll('[data-set-comment-dec-mode]').forEach((el) => {
+    el.onclick = () => {
+      const savedScrollTop = document.querySelector('.comment-dec-gallery-grid')?.scrollTop ?? null;
+      const nextMode = normalizeCommentDecorationDisplayMode(el.getAttribute('data-set-comment-dec-mode'));
+      if (state.prefs.commentDecorationDisplayMode === nextMode) return;
+      state.prefs.commentDecorationDisplayMode = nextMode;
+      savePrefs();
+      renderApp();
+      if (savedScrollTop !== null) {
+        const grid = document.querySelector('.comment-dec-gallery-grid');
+        if (grid) grid.scrollTop = savedScrollTop;
+      }
+    };
+  });
 
   document.querySelectorAll('[data-pick-avatar]').forEach((el) => {
     el.onclick = async () => {
@@ -18131,10 +18510,17 @@ function bindAppEvents() {
 
   document.querySelectorAll('[data-pick-avatar-frame]').forEach((el) => {
     el.onclick = async () => {
+      const savedScrollTop = document.querySelector('.avatar-frames-modal-grid')?.scrollTop ?? null;
       const rawFrame = String(el.getAttribute('data-pick-avatar-frame') || '').trim();
       const targetFrame = rawFrame ? extractAvatarFrameKey(rawFrame) : '';
+      state.avatarFramePreviewKey = targetFrame;
       const userXp = getUserXp();
       if (targetFrame && userXp < AVATAR_FRAME_UNLOCK_XP) {
+        renderApp();
+        if (savedScrollTop !== null) {
+          const grid = document.querySelector('.avatar-frames-modal-grid');
+          if (grid) grid.scrollTop = savedScrollTop;
+        }
         showToast(
           `Requires ${AVATAR_FRAME_UNLOCK_XP} XP to unlock Avatar Frames (${userXp}/${AVATAR_FRAME_UNLOCK_XP} XP).`
         );
@@ -18142,13 +18528,24 @@ function bindAppEvents() {
       }
       const baseKey = normalizeAvatarKey(state.profile.avatarKey);
       const nextComposite = composeAvatarKey(baseKey, targetFrame);
-      if (state.profile.avatarKey === nextComposite) return;
+      if (state.profile.avatarKey === nextComposite) {
+        renderApp();
+        if (savedScrollTop !== null) {
+          const grid = document.querySelector('.avatar-frames-modal-grid');
+          if (grid) grid.scrollTop = savedScrollTop;
+        }
+        return;
+      }
       state.profile.avatarKey = nextComposite;
       syncOwnAvatarAcrossViews(nextComposite);
       saveProfileCache();
       const chosenPreset = getAvatarFramePreset(targetFrame);
       showToast(chosenPreset ? `Equipped "${chosenPreset.name}" avatar frame!` : 'Avatar frame removed.');
       renderApp();
+      if (savedScrollTop !== null) {
+        const grid = document.querySelector('.avatar-frames-modal-grid');
+        if (grid) grid.scrollTop = savedScrollTop;
+      }
       if (state.session) {
         const uid = encodeURIComponent(state.session.userId);
         let syncedViaRpc = false;
@@ -18194,14 +18591,20 @@ function bindAppEvents() {
 
   document.querySelectorAll('[data-preview-comment-dec]').forEach((el) => {
     el.onclick = () => {
+      const savedScrollTop = document.querySelector('.comment-dec-gallery-grid')?.scrollTop ?? null;
       const rawId = String(el.getAttribute('data-preview-comment-dec') || '').trim();
       state.commentDecorationPreviewId = rawId ? normalizeCommentDecorationId(rawId) : null;
       renderApp();
+      if (savedScrollTop !== null) {
+        const grid = document.querySelector('.comment-dec-gallery-grid');
+        if (grid) grid.scrollTop = savedScrollTop;
+      }
     };
   });
 
   document.querySelectorAll('[data-equip-comment-dec]').forEach((el) => {
     el.onclick = async () => {
+      const savedScrollTop = document.querySelector('.comment-dec-gallery-grid')?.scrollTop ?? null;
       const rawId = String(el.getAttribute('data-equip-comment-dec') || '').trim();
       const targetDec = rawId ? normalizeCommentDecorationId(rawId) : null;
       if (rawId && !targetDec) {
@@ -18220,18 +18623,14 @@ function bindAppEvents() {
       state.profile.commentDecorationId = targetDec;
       state.commentDecorationPreviewId = targetDec;
       saveProfileCache();
-      if (state.session?.userId && typeof DiscussionRealtimeManager !== 'undefined') {
-        const cached = DiscussionRealtimeManager.profileCache.get(state.session.userId) || {};
-        DiscussionRealtimeManager.profileCache.set(state.session.userId, {
-          ...cached,
-          username: state.profile.username || cached.username || 'Member',
-          avatar_key: state.profile.avatarKey || cached.avatar_key || 'avatar_1',
-          comment_decoration_id: targetDec
-        });
-      }
+      syncOwnCommentDecorationAcrossViews(targetDec);
       const chosenDec = getCommentDecorationPreset(targetDec);
       showToast(chosenDec ? `Equipped "${chosenDec.name}" comment decoration!` : 'Comment decoration removed.');
       renderApp();
+      if (savedScrollTop !== null) {
+        const grid = document.querySelector('.comment-dec-gallery-grid');
+        if (grid) grid.scrollTop = savedScrollTop;
+      }
       if (state.session) {
         const uid = encodeURIComponent(state.session.userId);
         let syncedViaRpc = false;
@@ -18242,6 +18641,7 @@ function bindAppEvents() {
           if (rpcRes && typeof rpcRes === 'object') {
             syncedViaRpc = true;
             state.profile.commentDecorationId = normalizeCommentDecorationId(rpcRes.comment_decoration_id);
+            syncOwnCommentDecorationAcrossViews(state.profile.commentDecorationId);
             if (typeof rpcRes.xp === 'number') {
               state.profile.xp = rpcRes.xp;
             }
@@ -18402,7 +18802,6 @@ window.addEventListener('keydown', (e) => {
 
 // Initial Boot & Automatic Background Sync Across All Platforms
 renderApp();
-loadDownloadsConfig();
 fetchDiscoverCatalog();
 if (state.session) {
   loadCloudData(false);

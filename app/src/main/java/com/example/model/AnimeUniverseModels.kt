@@ -151,11 +151,49 @@ enum class BuiltInAvatarFrame(
     }
 }
 
+const val COMMENT_DECORATION_CONFIG_VERSION = 1
+
+enum class CommentDecorationDisplayMode(val storageValue: String, val label: String) {
+    FULL("FULL", "Full"),
+    MINIMAL("MINIMAL", "Minimal"),
+    CLASSIC("CLASSIC", "Classic");
+
+    companion object {
+        fun fromStorage(raw: String?): CommentDecorationDisplayMode {
+            return when (raw?.trim()?.uppercase()) {
+                "MINIMAL", "REDUCED" -> MINIMAL
+                "CLASSIC", "OFF", "NONE" -> CLASSIC
+                else -> FULL
+            }
+        }
+    }
+}
+
+data class CommentDecorationCloudPalette(
+    val decorationId: String,
+    val version: Int = COMMENT_DECORATION_CONFIG_VERSION,
+    val accent: Color,
+    val bgStart: Color,
+    val bgEnd: Color,
+    val border: Color,
+    val highlight: Color,
+    val shadow: Color,
+    val textColor: Color,
+    val subtextColor: Color,
+    val accentTextColor: Color,
+    val mentionBgColor: Color,
+    val mentionTextColor: Color,
+    val quoteBgColor: Color,
+    val quoteBorderColor: Color,
+    val contrastRatio: Float
+)
+
 enum class BuiltInCommentDecoration(
     val id: String,
     val displayName: String,
     val subtitle: String,
-    val accentColor: Color
+    val accentColor: Color,
+    val version: Int = COMMENT_DECORATION_CONFIG_VERSION
 ) {
     ARLECCHINO("dec_arlecchino", "Arlecchino", "Crimson Hearth Flame", Color(0xFFEF4444)),
     FURINA("dec_furina", "Furina", "Hydro Encore Ribbon", Color(0xFF38BDF8)),
@@ -172,7 +210,15 @@ enum class BuiltInCommentDecoration(
     CLOCKWORK_CREST("dec_clockwork_crest", "Clockwork Crest", "Gilded Gear Emblem", Color(0xFFD97706)),
     CRIMSON_COMPASS("dec_crimson_compass", "Crimson Compass", "Rose Starlight Seal", Color(0xFFE11D48));
 
+    fun deriveCloudPalette(): CommentDecorationCloudPalette {
+        return paletteCache.getOrPut(id) {
+            computeCloudPalette(this)
+        }
+    }
+
     companion object {
+        private val paletteCache = HashMap<String, CommentDecorationCloudPalette>()
+
         fun normalizeId(rawId: String?): String? {
             val cleaned = rawId?.trim()?.lowercase().orEmpty()
             if (cleaned.isBlank() || cleaned == "null" || cleaned == "none") return null
@@ -182,6 +228,135 @@ enum class BuiltInCommentDecoration(
         fun fromId(rawId: String?): BuiltInCommentDecoration? {
             val norm = normalizeId(rawId) ?: return null
             return entries.firstOrNull { it.id == norm }
+        }
+
+        fun deriveCloudPalette(rawId: String?): CommentDecorationCloudPalette? {
+            return fromId(rawId)?.deriveCloudPalette()
+        }
+
+        private fun srgbChannelToLinear(c: Float): Float {
+            return if (c <= 0.03928f) c / 12.92f else Math.pow(((c + 0.055) / 1.055), 2.4).toFloat()
+        }
+
+        private fun relativeLuminance(color: Color): Float {
+            val r = srgbChannelToLinear(color.red)
+            val g = srgbChannelToLinear(color.green)
+            val b = srgbChannelToLinear(color.blue)
+            return 0.2126f * r + 0.7152f * g + 0.0722f * b
+        }
+
+        private fun contrastRatio(l1: Float, l2: Float): Float {
+            val lighter = maxOf(l1, l2)
+            val darker = minOf(l1, l2)
+            return (lighter + 0.05f) / (darker + 0.05f)
+        }
+
+        private fun rgbToHsl(color: Color): FloatArray {
+            val r = color.red
+            val g = color.green
+            val b = color.blue
+            val max = maxOf(r, g, b)
+            val min = minOf(r, g, b)
+            var h = 0f
+            val s: Float
+            val l = (max + min) / 2f
+            if (max == min) {
+                h = 0f
+                s = 0f
+            } else {
+                val d = max - min
+                s = if (l > 0.5f) d / (2f - max - min) else d / (max + min)
+                h = when (max) {
+                    r -> (g - b) / d + (if (g < b) 6f else 0f)
+                    g -> (b - r) / d + 2f
+                    else -> (r - g) / d + 4f
+                }
+                h /= 6f
+            }
+            return floatArrayOf(h * 360f, s * 100f, l * 100f)
+        }
+
+        private fun hslToColor(hDeg: Float, sPct: Float, lPct: Float, alpha: Float = 1f): Color {
+            val h = ((hDeg % 360f) + 360f) % 360f / 360f
+            val s = (sPct.coerceIn(0f, 100f)) / 100f
+            val l = (lPct.coerceIn(0f, 100f)) / 100f
+            if (s == 0f) {
+                return Color(l, l, l, alpha)
+            }
+            fun hue2rgb(p: Float, q: Float, tIn: Float): Float {
+                var t = tIn
+                if (t < 0f) t += 1f
+                if (t > 1f) t -= 1f
+                if (t < 1f / 6f) return p + (q - p) * 6f * t
+                if (t < 1f / 2f) return q
+                if (t < 2f / 3f) return p + (q - p) * (2f / 3f - t) * 6f
+                return p
+            }
+            val q = if (l < 0.5f) l * (1f + s) else l + s - l * s
+            val p = 2f * l - q
+            val r = hue2rgb(p, q, h + 1f / 3f)
+            val g = hue2rgb(p, q, h)
+            val b = hue2rgb(p, q, h - 1f / 3f)
+            return Color(r.coerceIn(0f, 1f), g.coerceIn(0f, 1f), b.coerceIn(0f, 1f), alpha.coerceIn(0f, 1f))
+        }
+
+        private fun computeCloudPalette(dec: BuiltInCommentDecoration): CommentDecorationCloudPalette {
+            val hsl = rgbToHsl(dec.accentColor)
+            val h = hsl[0]
+            val s = hsl[1]
+            val cloudSat = (s * 0.64f).coerceIn(32f, 62f)
+            val bgStart = hslToColor(h, cloudSat, 17f)
+            val bgEnd = hslToColor(h + 8f, (cloudSat - 6f).coerceAtLeast(24f), 13f)
+            val border = hslToColor(h, (s * 0.85f).coerceIn(48f, 88f), 58f, alpha = 0.64f)
+            val highlight = hslToColor(h, (s * 0.80f).coerceIn(45f, 92f), 78f, alpha = 0.22f)
+            val shadow = hslToColor(h, (s * 0.70f).coerceIn(35f, 80f), 10f, alpha = 0.34f)
+
+            val avgBg = Color(
+                red = (bgStart.red + bgEnd.red) * 0.5f,
+                green = (bgStart.green + bgEnd.green) * 0.5f,
+                blue = (bgStart.blue + bgEnd.blue) * 0.5f
+            )
+            val bgLum = relativeLuminance(avgBg)
+            val lightText = Color(0xFFF8FAFC)
+            val darkText = Color(0xFF0F172A)
+            val lightContrast = contrastRatio(relativeLuminance(lightText), bgLum)
+            val darkContrast = contrastRatio(relativeLuminance(darkText), bgLum)
+            val useLightText = lightContrast >= darkContrast
+
+            val textColor = if (useLightText) lightText else darkText
+            val subtextColor = if (useLightText) Color(0xFFE2E8F0).copy(alpha = 0.82f) else Color(0xFF1E293B).copy(alpha = 0.78f)
+            val accentTextColor = if (useLightText) {
+                hslToColor(h, (s * 0.90f).coerceIn(62f, 96f), 78f)
+            } else {
+                hslToColor(h, (s * 0.90f).coerceIn(62f, 96f), 28f)
+            }
+            val mentionBgColor = hslToColor(h, (s * 0.85f).coerceIn(50f, 90f), 54f, alpha = if (useLightText) 0.24f else 0.16f)
+            val mentionTextColor = if (useLightText) {
+                hslToColor(h, (s * 0.92f).coerceIn(68f, 98f), 84f)
+            } else {
+                hslToColor(h, (s * 0.92f).coerceIn(68f, 98f), 24f)
+            }
+            val quoteBgColor = hslToColor(h, (cloudSat * 0.9f).coerceIn(28f, 56f), 11f, alpha = 0.76f)
+            val quoteBorderColor = hslToColor(h, (s * 0.88f).coerceIn(54f, 92f), 64f, alpha = 0.88f)
+
+            return CommentDecorationCloudPalette(
+                decorationId = dec.id,
+                version = dec.version,
+                accent = dec.accentColor,
+                bgStart = bgStart,
+                bgEnd = bgEnd,
+                border = border,
+                highlight = highlight,
+                shadow = shadow,
+                textColor = textColor,
+                subtextColor = subtextColor,
+                accentTextColor = accentTextColor,
+                mentionBgColor = mentionBgColor,
+                mentionTextColor = mentionTextColor,
+                quoteBgColor = quoteBgColor,
+                quoteBorderColor = quoteBorderColor,
+                contrastRatio = maxOf(lightContrast, darkContrast)
+            )
         }
     }
 }

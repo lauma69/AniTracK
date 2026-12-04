@@ -157,6 +157,7 @@ fun SettingsScreen(
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
     val storageStats by viewModel.storageStats.collectAsState()
     val isStorageStatsLoading by viewModel.isStorageStatsLoading.collectAsState()
+    val decorationDisplayMode by viewModel.commentDecorationDisplayMode.collectAsState()
 
     val activeFrame = remember(profile?.avatarKey) { BuiltInAvatarFrame.fromRawKey(profile?.avatarKey) }
     val userXp = remember(watchlist, communityReviews, profile?.id, profile?.xp) {
@@ -819,6 +820,8 @@ fun SettingsScreen(
             currentUserId = profile?.id,
             equippedDecorationId = profile?.commentDecorationId,
             userXp = userXp,
+            displayMode = decorationDisplayMode,
+            onChangeDisplayMode = { mode -> viewModel.setCommentDecorationDisplayMode(mode) },
             onSelectDecoration = { selectedDecId ->
                 viewModel.equipCommentDecoration(selectedDecId, userXp)
             },

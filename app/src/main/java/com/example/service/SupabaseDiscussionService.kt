@@ -117,17 +117,34 @@ class SupabaseDiscussionService {
                 }
                 val flatComments = flattenMessagesList(rawComments)
                 val hydratedComments = if (flatComments.isNotEmpty()) {
-                    val userIds = flatComments.map { it.userId }.filter { it.isNotBlank() }.distinct()
+                    val userIds = buildList {
+                        flatComments.forEach { c ->
+                            if (c.userId.isNotBlank()) add(c.userId)
+                            val quoteAuthorId = c.replyTo?.authorUserId
+                            if (!quoteAuthorId.isNullOrBlank()) add(quoteAuthorId)
+                        }
+                    }.distinct()
                     val profileMap = fetchProfilesAvatarMap(session, userIds)
                     if (profileMap.isNotEmpty()) {
                         flatComments.map { item ->
                             val latest = profileMap[item.userId]
+                            val quoteLatest = item.replyTo?.authorUserId?.let { profileMap[it] }
+                            val updatedReplyTo = if (item.replyTo != null && quoteLatest != null) {
+                                item.replyTo.copy(
+                                    senderName = quoteLatest.username.ifBlank { item.replyTo.senderName },
+                                    decorationId = quoteLatest.commentDecorationId ?: item.replyTo.decorationId
+                                )
+                            } else item.replyTo
                             if (latest != null) {
                                 item.copy(
                                     username = latest.username.ifBlank { item.username },
                                     avatarKey = latest.avatarKey.ifBlank { item.avatarKey },
-                                    avatarUrl = latest.avatarUrl ?: item.avatarUrl
+                                    avatarUrl = latest.avatarUrl ?: item.avatarUrl,
+                                    commentDecorationId = latest.commentDecorationId ?: item.commentDecorationId,
+                                    replyTo = updatedReplyTo
                                 )
+                            } else if (updatedReplyTo != item.replyTo) {
+                                item.copy(replyTo = updatedReplyTo)
                             } else item
                         }
                     } else flatComments
@@ -755,6 +772,9 @@ class SupabaseDiscussionService {
                         val rawAvatarKey = u.optString("avatar_key").takeIf { it.isNotBlank() && it != "null" }
                         val rawAvatarFrame = u.optString("avatar_frame").takeIf { it.isNotBlank() && it != "null" }
                         val rawAvatarUrl = u.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" }
+                        val rawDecorationId = com.example.model.BuiltInCommentDecoration.normalizeId(
+                            u.optString("comment_decoration_id")
+                        )
                         put(
                             uid,
                             MentionableUser(
@@ -765,7 +785,8 @@ class SupabaseDiscussionService {
                                     rawAvatarFrame = rawAvatarFrame,
                                     rawAvatarUrl = rawAvatarUrl
                                 ),
-                                avatarUrl = rawAvatarUrl
+                                avatarUrl = rawAvatarUrl,
+                                commentDecorationId = rawDecorationId
                             )
                         )
                     }
@@ -795,6 +816,9 @@ class SupabaseDiscussionService {
                 val rawAvatarKey = u.optString("avatar_key").takeIf { it.isNotBlank() && it != "null" }
                 val rawAvatarFrame = u.optString("avatar_frame").takeIf { it.isNotBlank() && it != "null" }
                 val rawAvatarUrl = u.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" }
+                val rawDecorationId = com.example.model.BuiltInCommentDecoration.normalizeId(
+                    u.optString("comment_decoration_id")
+                )
                 MentionableUser(
                     id = u.optString("id", userId),
                     username = u.optString("username", "Member").ifBlank { "Member" },
@@ -803,7 +827,8 @@ class SupabaseDiscussionService {
                         rawAvatarFrame = rawAvatarFrame,
                         rawAvatarUrl = rawAvatarUrl
                     ),
-                    avatarUrl = rawAvatarUrl
+                    avatarUrl = rawAvatarUrl,
+                    commentDecorationId = rawDecorationId
                 )
             }
         } catch (_: Exception) {

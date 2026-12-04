@@ -139,6 +139,7 @@ fun AnimeDetailScreen(
     val ratingFeedback by viewModel.ratingFeedbackMessage.collectAsState()
     val pendingJump by viewModel.pendingNotificationJump.collectAsState()
     val discussionComments by viewModel.discussionComments.collectAsState()
+    val decorationDisplayMode by viewModel.commentDecorationDisplayMode.collectAsState()
     val listState = rememberLazyListState()
 
     val ratedAndNotedReviews = remember(reviews) {
@@ -1319,6 +1320,7 @@ fun AnimeDetailScreen(
                                         onClick = { onSelectAnime(rev.animeId) },
                                         showAnimeHeader = false,
                                         viewerUserId = profile?.id,
+                                        decorationDisplayMode = decorationDisplayMode,
                                         onToggleLike = { viewModel.toggleReviewLike(rev) },
                                         onEdit = if (profile != null && rev.userId == profile?.id) {
                                             { showTrackingEditor = true }

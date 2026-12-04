@@ -4,7 +4,8 @@ data class MentionableUser(
     val id: String,
     val username: String,
     val avatarKey: String = BuiltInAvatar.AVATAR_1.key,
-    val avatarUrl: String? = null
+    val avatarUrl: String? = null,
+    val commentDecorationId: String? = null
 )
 
 data class ContentMention(

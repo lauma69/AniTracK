@@ -100,9 +100,11 @@ fun isAuthorViewingOwnDecoration(authorUserId: String?, viewerUserId: String?): 
 }
 
 /**
- * Reusable HoYoLAB-inspired Comment Decoration wrapper for message bubbles.
+ * Reusable HoYoLAB-inspired Comment Decoration & Synchronized Comment Cloud wrapper for message bubbles.
  * Applies horizontal mirroring (`scaleX = -1f`) EXCLUSIVELY to the transparent character artwork
  * layer — NEVER to the bubble container, text, username, avatar, timestamp, or interactive controls.
+ * Automatically derives the comment cloud background, border, highlight, and WCAG contrast-safe colors
+ * from the decoration's canonical configuration while supporting Full, Minimal, and Classic display modes.
  */
 @Composable
 fun DecoratedMessageBubble(
@@ -112,12 +114,13 @@ fun DecoratedMessageBubble(
     bubbleShape: Shape,
     bubbleColor: Color,
     defaultBorder: BorderStroke?,
+    displayMode: com.example.model.CommentDecorationDisplayMode = com.example.model.CommentDecorationDisplayMode.FULL,
     modifier: Modifier = Modifier,
     bubbleModifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     val decoration = BuiltInCommentDecoration.fromId(decorationId)
-    if (decoration == null) {
+    if (decoration == null || displayMode == com.example.model.CommentDecorationDisplayMode.CLASSIC) {
         Surface(
             shape = bubbleShape,
             color = bubbleColor,
@@ -129,44 +132,94 @@ fun DecoratedMessageBubble(
         return
     }
 
+    val palette = remember(decoration.id) { decoration.deriveCloudPalette() }
     val isAuthorViewing = isAuthorViewingOwnDecoration(authorUserId, viewerUserId)
     val shouldMirror = !isAuthorViewing
     val artworkAlignment = if (isAuthorViewing) Alignment.TopEnd else Alignment.TopStart
+    val isMinimal = displayMode == com.example.model.CommentDecorationDisplayMode.MINIMAL
 
     Box(
         modifier = modifier
-            .padding(top = 24.dp)
+            .padding(top = if (isMinimal) 10.dp else 24.dp)
             .testTag("decorated_bubble_${decoration.id}_${if (shouldMirror) "mirrored" else "original"}")
     ) {
-        // Message bubble sits underneath the decorative rim without ever being flipped
+        // Synchronized comment cloud sits underneath the decorative rim without ever being flipped
         Surface(
             shape = bubbleShape,
-            color = bubbleColor,
-            border = BorderStroke(1.5.dp, decoration.accentColor.copy(alpha = 0.56f)),
+            color = Color.Transparent,
+            border = BorderStroke(1.5.dp, palette.border),
             modifier = bubbleModifier
-                .widthIn(min = 172.dp)
-                .padding(top = 4.dp)
+                .widthIn(min = if (isMinimal) 144.dp else 172.dp)
+                .padding(top = if (isMinimal) 2.dp else 4.dp)
         ) {
-            Box(modifier = Modifier.padding(top = 6.dp)) {
+            Box(
+                modifier = Modifier
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(palette.bgStart, palette.bgEnd)
+                        )
+                    )
+                    .padding(top = if (isMinimal) 4.dp else 6.dp)
+            ) {
                 content()
             }
         }
 
-        // Transparent illustrated character artwork perched on top edge (ONLY artwork flips!)
-        Image(
-            painter = painterResource(id = decoration.drawableRes()),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .align(artworkAlignment)
-                .offset(x = if (isAuthorViewing) 4.dp else (-4).dp, y = (-24).dp)
-                .height(44.dp)
-                .widthIn(max = 216.dp)
-                .zIndex(2f)
-                .graphicsLayer {
-                    scaleX = if (shouldMirror) -1f else 1f
+        if (isMinimal) {
+            // Minimal mode: compact character crest badge with synchronized cloud palette
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = palette.bgStart,
+                border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier
+                    .align(artworkAlignment)
+                    .offset(x = if (isAuthorViewing) (-8).dp else 8.dp, y = (-8).dp)
+                    .zIndex(2f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 5.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Image(
+                        painter = painterResource(id = decoration.drawableRes()),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .height(16.dp)
+                            .widthIn(max = 38.dp)
+                            .graphicsLayer {
+                                scaleX = if (shouldMirror) -1f else 1f
+                            }
+                    )
+                    Text(
+                        text = decoration.displayName,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = palette.accentTextColor,
+                        maxLines = 1
+                    )
                 }
-        )
+            }
+        } else {
+            // Full mode: transparent illustrated character artwork perched on top edge (ONLY artwork flips!)
+            Image(
+                painter = painterResource(id = decoration.drawableRes()),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .align(artworkAlignment)
+                    .offset(x = if (isAuthorViewing) 4.dp else (-4).dp, y = (-24).dp)
+                    .height(44.dp)
+                    .widthIn(max = 216.dp)
+                    .zIndex(2f)
+                    .graphicsLayer {
+                        scaleX = if (shouldMirror) -1f else 1f
+                    }
+            )
+        }
     }
 }
 
@@ -179,18 +232,21 @@ fun CompactReplyDecorationStrip(
     decorationId: String?,
     authorUserId: String?,
     viewerUserId: String?,
+    displayMode: com.example.model.CommentDecorationDisplayMode = com.example.model.CommentDecorationDisplayMode.FULL,
     modifier: Modifier = Modifier
 ) {
+    if (displayMode == com.example.model.CommentDecorationDisplayMode.CLASSIC) return
     val decoration = BuiltInCommentDecoration.fromId(decorationId) ?: return
     val isAuthorViewing = isAuthorViewingOwnDecoration(authorUserId, viewerUserId)
     val shouldMirror = !isAuthorViewing
+    val isMinimal = displayMode == com.example.model.CommentDecorationDisplayMode.MINIMAL
     Image(
         painter = painterResource(id = decoration.drawableRes()),
         contentDescription = null,
         contentScale = ContentScale.Fit,
         modifier = modifier
-            .height(22.dp)
-            .widthIn(max = 64.dp)
+            .height(if (isMinimal) 16.dp else 22.dp)
+            .widthIn(max = if (isMinimal) 44.dp else 64.dp)
             .graphicsLayer {
                 scaleX = if (shouldMirror) -1f else 1f
             }
@@ -311,20 +367,23 @@ fun CommentDecorationsDialog(
     currentUserId: String?,
     equippedDecorationId: String?,
     userXp: Int,
+    displayMode: com.example.model.CommentDecorationDisplayMode = com.example.model.CommentDecorationDisplayMode.FULL,
+    onChangeDisplayMode: (com.example.model.CommentDecorationDisplayMode) -> Unit = {},
     onSelectDecoration: (String?) -> Unit,
     onLockedAttempt: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = AppTheme.colors
     val unlocked = userXp >= CUSTOMIZATION_UNLOCK_XP
-    val remainingXp = (CUSTOMIZATION_UNLOCK_XP - userXp).coerceAtLeast(0)
-    val progressFraction = (userXp.toFloat() / CUSTOMIZATION_UNLOCK_XP.toFloat()).coerceIn(0f, 1f)
     val activeDecId = BuiltInCommentDecoration.normalizeId(equippedDecorationId)
 
     var previewDecId by remember(equippedDecorationId) {
         mutableStateOf<String?>(activeDecId ?: BuiltInCommentDecoration.ARLECCHINO.id)
     }
     val previewDec = BuiltInCommentDecoration.fromId(previewDecId)
+    val previewPalette = remember(previewDec?.id, displayMode) {
+        if (displayMode == com.example.model.CommentDecorationDisplayMode.CLASSIC) null else previewDec?.deriveCloudPalette()
+    }
     val isPreviewEquipped = previewDecId == activeDecId
     val previewAuthorId = currentUserId?.takeIf { it.isNotBlank() } ?: "preview_author_self"
 
@@ -389,6 +448,202 @@ fun CommentDecorationsDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
+                // Rigid Dual-Side Preview (fixed at top, never scrolls away)
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.elevatedSurface,
+                    border = BorderStroke(1.dp, colors.borderSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Display Mode Selector: Full / Minimal / Classic
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.cardBackground)
+                                .border(1.dp, colors.borderSubtle, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "CLOUD STYLE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.8.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                color = colors.textSecondary
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                com.example.model.CommentDecorationDisplayMode.entries.forEach { mode ->
+                                    val isSelected = displayMode == mode
+                                    Surface(
+                                        onClick = { onChangeDisplayMode(mode) },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (isSelected) colors.accentPrimary else colors.elevatedSurface,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isSelected) colors.accentPrimary else colors.borderSubtle
+                                        ),
+                                        modifier = Modifier.testTag("comment_dec_mode_${mode.storageValue.lowercase()}")
+                                    ) {
+                                        Text(
+                                            text = mode.label,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = if (isSelected) colors.onAccentPrimary else colors.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Right side preview
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 82.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.cardBackground)
+                                .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
+                                .padding(10.dp),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                DecoratedMessageBubble(
+                                    decorationId = previewDecId,
+                                    authorUserId = previewAuthorId,
+                                    viewerUserId = previewAuthorId,
+                                    bubbleShape = RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp),
+                                    bubbleColor = colors.accentPrimary.copy(alpha = 0.14f),
+                                    defaultBorder = BorderStroke(1.dp, colors.accentPrimary.copy(alpha = 0.42f)),
+                                    displayMode = displayMode
+                                ) {
+                                    Text(
+                                        text = "That finale animation was unreal!",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = previewPalette?.textColor ?: colors.textPrimary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                MemberAvatar(
+                                    avatarKey = avatarKey,
+                                    avatarUrl = avatarUrl,
+                                    username = username,
+                                    size = 28.dp
+                                )
+                            }
+                        }
+
+                        // Left side preview (mirrored artwork)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 82.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(colors.cardBackground)
+                                .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
+                                .padding(10.dp),
+                            horizontalAlignment = Alignment.Start,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.Start
+                            ) {
+                                MemberAvatar(
+                                    avatarKey = avatarKey,
+                                    avatarUrl = avatarUrl,
+                                    username = username,
+                                    size = 28.dp
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                DecoratedMessageBubble(
+                                    decorationId = previewDecId,
+                                    authorUserId = previewAuthorId,
+                                    viewerUserId = "preview_other_viewer",
+                                    bubbleShape = RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp),
+                                    bubbleColor = colors.elevatedSurface,
+                                    defaultBorder = BorderStroke(1.dp, colors.borderSubtle),
+                                    displayMode = displayMode
+                                ) {
+                                    Text(
+                                        text = "That finale animation was unreal!",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = previewPalette?.textColor ?: colors.textPrimary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Equip / Remove controls
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (activeDecId != null) {
+                                OutlinedButton(
+                                    onClick = {
+                                        previewDecId = null
+                                        onSelectDecoration(null)
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.testTag("remove_comment_decoration_btn")
+                                ) {
+                                    Text("Remove")
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    if (previewDecId != null && !unlocked) {
+                                        onLockedAttempt()
+                                    } else {
+                                        onSelectDecoration(previewDecId)
+                                    }
+                                },
+                                enabled = !isPreviewEquipped,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.accentPrimary,
+                                    contentColor = colors.onAccentPrimary
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("equip_comment_decoration_btn")
+                            ) {
+                                Text(
+                                    text = when {
+                                        isPreviewEquipped -> "Equipped"
+                                        previewDecId == null -> "Use None"
+                                        unlocked -> "Equip"
+                                        else -> "$CUSTOMIZATION_UNLOCK_XP XP"
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -398,146 +653,6 @@ fun CommentDecorationsDialog(
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                 ) {
-                    // Clean Dual-Side Preview (only both sides + equip button, no unnecessary text labels)
-                    item(span = { GridItemSpan(2) }) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = colors.elevatedSurface,
-                            border = BorderStroke(1.dp, colors.borderSubtle),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                // Right side preview
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(colors.cardBackground)
-                                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
-                                        .padding(10.dp),
-                                    horizontalAlignment = Alignment.End
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.Bottom,
-                                        horizontalArrangement = Arrangement.End
-                                    ) {
-                                        DecoratedMessageBubble(
-                                            decorationId = previewDecId,
-                                            authorUserId = previewAuthorId,
-                                            viewerUserId = previewAuthorId,
-                                            bubbleShape = RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp),
-                                            bubbleColor = colors.accentPrimary.copy(alpha = 0.14f),
-                                            defaultBorder = BorderStroke(1.dp, colors.accentPrimary.copy(alpha = 0.42f))
-                                        ) {
-                                            Text(
-                                                text = "That finale animation was unreal!",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = colors.textPrimary,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        MemberAvatar(
-                                            avatarKey = avatarKey,
-                                            avatarUrl = avatarUrl,
-                                            username = username,
-                                            size = 28.dp
-                                        )
-                                    }
-                                }
-
-                                // Left side preview (mirrored artwork)
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(colors.cardBackground)
-                                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
-                                        .padding(10.dp),
-                                    horizontalAlignment = Alignment.Start
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.Bottom,
-                                        horizontalArrangement = Arrangement.Start
-                                    ) {
-                                        MemberAvatar(
-                                            avatarKey = avatarKey,
-                                            avatarUrl = avatarUrl,
-                                            username = username,
-                                            size = 28.dp
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        DecoratedMessageBubble(
-                                            decorationId = previewDecId,
-                                            authorUserId = previewAuthorId,
-                                            viewerUserId = "preview_other_viewer",
-                                            bubbleShape = RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp),
-                                            bubbleColor = colors.elevatedSurface,
-                                            defaultBorder = BorderStroke(1.dp, colors.borderSubtle)
-                                        ) {
-                                            Text(
-                                                text = "That finale animation was unreal!",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = colors.textPrimary,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Equip / Remove controls
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    if (activeDecId != null) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                previewDecId = null
-                                                onSelectDecoration(null)
-                                            },
-                                            shape = RoundedCornerShape(14.dp),
-                                            modifier = Modifier.testTag("remove_comment_decoration_btn")
-                                        ) {
-                                            Text("Remove")
-                                        }
-                                    }
-                                    Button(
-                                        onClick = {
-                                            if (previewDecId != null && !unlocked) {
-                                                onLockedAttempt()
-                                            } else {
-                                                onSelectDecoration(previewDecId)
-                                            }
-                                        },
-                                        enabled = !isPreviewEquipped,
-                                        shape = RoundedCornerShape(14.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = colors.accentPrimary,
-                                            contentColor = colors.onAccentPrimary
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("equip_comment_decoration_btn")
-                                    ) {
-                                        Text(
-                                            text = when {
-                                                isPreviewEquipped -> "Equipped"
-                                                previewDecId == null -> "Use None"
-                                                unlocked -> "Equip"
-                                                else -> "$CUSTOMIZATION_UNLOCK_XP XP"
-                                            },
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     // None (Undecorated) option
                     item {
                         val isPreviewing = previewDecId == null
