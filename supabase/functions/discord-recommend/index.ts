@@ -62,14 +62,25 @@ async function fetchPosterDataUrl(rawUrl: string): Promise<string | null> {
   } catch { return null; }
 }
 
-function decodePng(b64: string): Uint8Array | null {
+function decodeTemplateImage(b64: string): { bytes: Uint8Array; mime: string; ext: string } | null {
   try {
-    const c = b64.trim().replace(/^data:image\/png;base64,/i, "").replace(/\s+/g, "");
+    const c = b64.trim().replace(/^data:image\/[a-z0-9.+-]+;base64,/i, "").replace(/\s+/g, "");
     if (!c || c.length > 10 * 1024 * 1024) return null;
     const bin = atob(c);
     const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out.length >= 64 && out[0] === 0x89 && out[1] === 0x50 && out[2] === 0x4e && out[3] === 0x47 ? out : null;
+    if (out.length < 64) return null;
+    if (out[0] === 0x89 && out[1] === 0x50 && out[2] === 0x4e && out[3] === 0x47) {
+      return { bytes: out, mime: "image/png", ext: "png" };
+    }
+    if (out[0] === 0xff && out[1] === 0xd8 && out[2] === 0xff) {
+      return { bytes: out, mime: "image/jpeg", ext: "jpg" };
+    }
+    if (out[0] === 0x52 && out[1] === 0x49 && out[2] === 0x46 && out[3] === 0x46 &&
+        out[8] === 0x57 && out[9] === 0x45 && out[10] === 0x42 && out[11] === 0x50) {
+      return { bytes: out, mime: "image/webp", ext: "webp" };
+    }
+    return null;
   } catch { return null; }
 }
 
@@ -195,14 +206,14 @@ serve(async (req: Request) => {
 
   const animeId = Number(body?.anime_id || body?.animeId || 0);
   const animeTitle = String(body?.anime_title || body?.animeTitle || "").trim();
-  const pngBytes = decodePng(String(body?.image_base64 || body?.imageBase64 || ""));
+  const decodedImg = decodeTemplateImage(String(body?.image_base64 || body?.imageBase64 || ""));
   const guildId = String(body?.guild_id || body?.guildId || "").trim();
   const hex = String(body?.accent_color || body?.accentColor || "").trim().replace(/^#/, "");
   const embedColor = /^[0-9a-fA-F]{6}$/.test(hex) ? parseInt(hex, 16) : DEFAULT_COLOR;
   const clientInfo = body?.anime_info && typeof body.anime_info === "object" ? body.anime_info : {};
 
   if (!Number.isFinite(animeId) || animeId <= 0) return json({ error: "Valid anime_id required." }, 400);
-  if (!pngBytes) return json({ error: "Template PNG missing or invalid." }, 400);
+  if (!decodedImg) return json({ error: "Template image missing or invalid." }, 400);
 
   const dedupeKey = `${user.id}:${animeId}`;
   const now = Date.now();
@@ -242,7 +253,7 @@ serve(async (req: Request) => {
   const bottomDesc = buildInfoText(mergedInfo, siteUrl);
   recentSent.set(dedupeKey, now);
 
-  const fileName = `anime-universe-template-${animeId}.png`;
+  const fileName = `anime-universe-template-${animeId}.${decodedImg.ext}`;
   let delivered = 0;
   const errors: string[] = [];
 
@@ -258,7 +269,7 @@ serve(async (req: Request) => {
         ],
         attachments: [{ id: 0, filename: fileName }],
       }));
-      fd.append("files[0]", new Blob([pngBytes], { type: "image/png" }), fileName);
+      fd.append("files[0]", new Blob([decodedImg.bytes], { type: decodedImg.mime }), fileName);
       const r = await fetch(`${DISCORD_API}/channels/${cfg.channel_id}/messages`, {
         method: "POST",
         headers: { Authorization: `Bot ${botToken}` },

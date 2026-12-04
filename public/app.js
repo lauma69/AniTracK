@@ -4389,7 +4389,7 @@ function formatPremiumReleaseShort(startDate, seasonYear) {
  * 2x2 frosted metadata grid, violet genre pills, About + Watch Trailer glass panels,
  * and glowing gold Anime Universe attribution bar.
  */
-async function renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta = null, activeAnime = null) {
+async function renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta = null, activeAnime = null, renderOpts = {}) {
   if (!grp) throw new Error('Recommendation template data is unavailable.');
   try {
     if (document.fonts && document.fonts.ready) {
@@ -4522,14 +4522,21 @@ async function renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta = null,
     }
   }
 
+  const exportFormat = renderOpts.format === 'jpeg' ? 'jpeg' : 'png';
+  const quality = Number(renderOpts.quality || 0.90);
   const width = 900;
   const height = 820;
-  const scale = 2;
+  const scale = Number(renderOpts.scale || 1.5);
   const canvas = document.createElement('canvas');
-  canvas.width = width * scale;
-  canvas.height = height * scale;
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
   const ctx = canvas.getContext('2d');
   ctx.scale(scale, scale);
+
+  if (exportFormat === 'jpeg') {
+    ctx.fillStyle = '#110E1D';
+    ctx.fillRect(0, 0, width, height);
+  }
 
   // 1. Base Twilight Obsidian Card & Atmospheric Banner Backdrop
   ctx.save();
@@ -5123,11 +5130,16 @@ async function renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta = null,
   drawSakuraBlossom(ctx, width - 24, height - 56, 13, 0.78);
   drawSakuraPetal(ctx, width - 86, height - 22, 7.5, -0.35, 0.75);
 
+  const exportMime = exportFormat === 'jpeg' ? 'image/jpeg' : 'image/png';
   return await new Promise((resolve, reject) => {
-    canvas.toBlob((b) => {
-      if (b) resolve(b);
-      else reject(new Error('Failed to export Anime Universe template PNG.'));
-    }, 'image/png');
+    canvas.toBlob(
+      (b) => {
+        if (b) resolve(b);
+        else reject(new Error('Failed to export Anime Universe template image.'));
+      },
+      exportMime,
+      exportFormat === 'jpeg' ? quality : undefined
+    );
   });
 }
 
@@ -5293,16 +5305,42 @@ async function executeDiscordRecommendationSlashCommand(activeAnime, commandText
         []
     };
 
-    const pngBlob = await renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta, detailMatch || activeAnime);
-    const imageBase64 = await blobToBase64String(pngBlob);
-
-    await supabaseRequest('/functions/v1/discord-recommend', 'POST', {
-      anime_id: aid,
-      anime_title: resolvedTitle,
-      image_base64: imageBase64,
-      accent_color: accentColorHex,
-      anime_info: animeInfo
+    // Export crisp 1350x1230 HD JPEG (~220 KB) so payload stays far below Supabase's 2MB Edge Function limit.
+    // If an older server deployment only accepts PNG, automatically retry with a compact <900KB PNG.
+    const jpegBlob = await renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta, detailMatch || activeAnime, {
+      format: 'jpeg',
+      scale: 1.5,
+      quality: 0.90
     });
+    const imageBase64 = await blobToBase64String(jpegBlob);
+
+    try {
+      await supabaseRequest('/functions/v1/discord-recommend', 'POST', {
+        anime_id: aid,
+        anime_title: resolvedTitle,
+        image_base64: imageBase64,
+        accent_color: accentColorHex,
+        anime_info: animeInfo
+      });
+    } catch (postErr) {
+      const errMsg = String(postErr?.message || '').toLowerCase();
+      if (errMsg.includes('png') || errMsg.includes('invalid')) {
+        const compactPng = await renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta, detailMatch || activeAnime, {
+          format: 'png',
+          scale: 0.80
+        });
+        const compactPngBase64 = await blobToBase64String(compactPng);
+        await supabaseRequest('/functions/v1/discord-recommend', 'POST', {
+          anime_id: aid,
+          anime_title: resolvedTitle,
+          image_base64: compactPngBase64,
+          accent_color: accentColorHex,
+          anime_info: animeInfo
+        });
+      } else {
+        throw postErr;
+      }
+    }
 
     // Also record the user's slash command message in the active Live Chat so it shows immediately
     // for the sender and everyone else in the room
