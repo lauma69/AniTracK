@@ -5,6 +5,7 @@ import com.example.data.local.AnimeEntity
 import com.example.model.AnimeCollection
 import com.example.model.AuthSession
 import com.example.model.BuiltInAvatarFrame
+import com.example.model.BuiltInCommentDecoration
 import com.example.model.DailyAnimeFormatters
 import com.example.model.DailyAnimePick
 import com.example.model.CommunityActivityItem
@@ -811,6 +812,7 @@ class SupabaseDatabaseService {
             val rawAvatarKey = p.optString("avatar_key").takeIf { it.isNotBlank() && it != "null" }
             val rawAvatarFrame = p.optString("avatar_frame").takeIf { it.isNotBlank() && it != "null" }
             val rawAvatarUrl = p.optString("avatar_url").takeIf { it.isNotBlank() && it != "null" }
+            val rawCommentDecoration = BuiltInCommentDecoration.normalizeId(p.optString("comment_decoration_id"))
             Result.success(
                 UserProfile(
                     id = p.getString("id"),
@@ -829,7 +831,8 @@ class SupabaseDatabaseService {
                     canGenerateInvites = p.optBoolean("can_generate_invites", false),
                     memberStatus = MemberStatus.fromDbValue(m?.optString("status")),
                     joinedAt = m?.optString("joined_at"),
-                    xp = p.optInt("xp", 0).coerceAtLeast(0)
+                    xp = p.optInt("xp", 0).coerceAtLeast(0),
+                    commentDecorationId = rawCommentDecoration
                 )
             )
         } catch (e: Exception) {
@@ -966,6 +969,61 @@ class SupabaseDatabaseService {
             }
         } catch (e: Exception) {
             Result.failure(Exception(ErrorSanitizer.sanitize(e, "Unable to update avatar frame.")))
+        }
+    }
+
+    suspend fun equipCommentDecoration(
+        session: AuthSession,
+        decorationId: String?
+    ): Result<Pair<String?, Int?>> = withContext(Dispatchers.IO) {
+        if (!AppConfig.isSupabaseConfigured) {
+            return@withContext Result.failure(Exception("Cloud account service is currently unavailable."))
+        }
+        val cleanDec = BuiltInCommentDecoration.normalizeId(decorationId)
+        if (decorationId != null && decorationId.isNotBlank() && cleanDec == null) {
+            return@withContext Result.failure(Exception("Invalid comment decoration selected."))
+        }
+        try {
+            val rpcPayload = JSONObject().put("p_decoration_id", cleanDec ?: JSONObject.NULL)
+            val rpcReq = requestBuilder("/rest/v1/rpc/equip_comment_decoration", session.accessToken)
+                .post(rpcPayload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(rpcReq).execute().use { resp ->
+                val body = resp.body?.string().orEmpty().trim()
+                if (resp.isSuccessful) {
+                    if (body.startsWith("{")) {
+                        val obj = JSONObject(body)
+                        val resolved = BuiltInCommentDecoration.normalizeId(obj.optString("comment_decoration_id"))
+                        val serverXp = if (obj.has("xp") && !obj.isNull("xp")) obj.optInt("xp", 0).coerceAtLeast(0) else null
+                        return@withContext Result.success(resolved to serverXp)
+                    }
+                    return@withContext Result.success(cleanDec to null)
+                }
+                val isMissingRpc = resp.code == 404 ||
+                    body.contains("PGRST202", ignoreCase = true) ||
+                    body.contains("Could not find the function", ignoreCase = true)
+                if (!isMissingRpc) {
+                    return@withContext Result.failure(
+                        Exception(parsePostgrestError(body, "Unable to update comment decoration."))
+                    )
+                }
+            }
+
+            // Fallback only when RPC migration is not yet deployed; server triggers/RLS still validate
+            val patchPayload = JSONObject().put("comment_decoration_id", cleanDec ?: JSONObject.NULL)
+            val patchReq = requestBuilder("/rest/v1/profiles?id=eq.${session.userId}", session.accessToken)
+                .addHeader("Prefer", "return=minimal")
+                .patch(patchPayload.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            client.newCall(patchReq).execute().use { patchResp ->
+                val patchBody = patchResp.body?.string().orEmpty()
+                if (patchResp.isSuccessful) {
+                    return@withContext Result.success(cleanDec to null)
+                }
+                Result.failure(Exception(parsePostgrestError(patchBody, "Unable to update comment decoration.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ErrorSanitizer.sanitize(e, "Unable to update comment decoration.")))
         }
     }
 
@@ -1709,7 +1767,8 @@ class SupabaseDatabaseService {
                             role = p.optString("role", m.optString("role", "member")),
                             status = MemberStatus.fromDbValue(m.optString("status")),
                             joinedAt = m.optString("joined_at"),
-                            privacy = privacyById[uid] ?: PrivacySettings(userId = uid)
+                            privacy = privacyById[uid] ?: PrivacySettings(userId = uid),
+                            commentDecorationId = BuiltInCommentDecoration.normalizeId(p.optString("comment_decoration_id"))
                         )
                     )
                 }
@@ -1732,39 +1791,37 @@ class SupabaseDatabaseService {
         try {
             val memberById = members.associateBy { it.userId }.toMutableMap()
             val animeFilterQuery = if (animeIdFilter != null) "&anime_id=eq.$animeIdFilter" else ""
-            val compactFeedSelect = "id,user_id,anime_id,status,episode_progress,personal_rating,review_notes,updated_at," +
-                "anime(anilist_id,title_english,title_romaji,cover_image,episodes,genres)"
-            val req = requestBuilder(
-                "/rest/v1/user_anime?select=$compactFeedSelect$animeFilterQuery&order=updated_at.desc&limit=${limit.coerceIn(10, 200)}&offset=${offset.coerceAtLeast(0)}",
+            val notesSelectWithDec = "id,user_id,anime_id,rating,note_text,comment_decoration_id,updated_at,anime(anilist_id,title_english,title_romaji,cover_image,episodes,genres)"
+            val notesSelectFallback = "id,user_id,anime_id,rating,note_text,updated_at,anime(anilist_id,title_english,title_romaji,cover_image,episodes,genres)"
+            val notesReq = requestBuilder(
+                "/rest/v1/community_notes?select=$notesSelectWithDec$animeFilterQuery&order=updated_at.desc&limit=${limit.coerceIn(10, 200)}&offset=${offset.coerceAtLeast(0)}",
                 session.accessToken
             ).get().build()
 
-            val arr = client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) return@withContext Result.failure(Exception(parsePostgrestError(body, "Failed to load community feed")))
-                JSONArray(body)
-            }
-
-            // Also fetch independent community_notes (when deployed) so Community works independently of Home/Library
-            val communityNotesArr = runCatching {
-                val notesSelect = "id,user_id,anime_id,rating,note_text,updated_at,anime(anilist_id,title_english,title_romaji,cover_image,episodes,genres)"
-                val notesReq = requestBuilder(
-                    "/rest/v1/community_notes?select=$notesSelect$animeFilterQuery&order=updated_at.desc&limit=${limit.coerceIn(10, 200)}&offset=${offset.coerceAtLeast(0)}",
-                    session.accessToken
-                ).get().build()
-                client.newCall(notesReq).execute().use { notesResp ->
-                    if (notesResp.isSuccessful) JSONArray(notesResp.body?.string().orEmpty()) else JSONArray()
+            val communityNotesArr = client.newCall(notesReq).execute().use { notesResp ->
+                val body = notesResp.body?.string().orEmpty()
+                if (!notesResp.isSuccessful) {
+                    if (body.contains("comment_decoration_id", ignoreCase = true)) {
+                        val fallbackReq = requestBuilder(
+                            "/rest/v1/community_notes?select=$notesSelectFallback$animeFilterQuery&order=updated_at.desc&limit=${limit.coerceIn(10, 200)}&offset=${offset.coerceAtLeast(0)}",
+                            session.accessToken
+                        ).get().build()
+                        client.newCall(fallbackReq).execute().use { fbResp ->
+                            val fbBody = fbResp.body?.string().orEmpty()
+                            if (fbResp.isSuccessful) JSONArray(fbBody) else JSONArray()
+                        }
+                    } else if (notesResp.code == 404 || body.contains("PGRST205", ignoreCase = true)) {
+                        JSONArray()
+                    } else {
+                        return@withContext Result.failure(Exception(parsePostgrestError(body, "Failed to load community feed")))
+                    }
+                } else {
+                    JSONArray(body)
                 }
-            }.getOrDefault(JSONArray())
+            }
 
             // Backfill any missing contributor profiles so new users always see every contributor's username and avatar
             val missingUserIds = mutableSetOf<String>()
-            for (i in 0 until arr.length()) {
-                val uid = arr.getJSONObject(i).optString("user_id")
-                if (uid.isNotBlank() && !memberById.containsKey(uid)) {
-                    missingUserIds.add(uid)
-                }
-            }
             for (i in 0 until communityNotesArr.length()) {
                 val uid = communityNotesArr.getJSONObject(i).optString("user_id")
                 if (uid.isNotBlank() && !memberById.containsKey(uid)) {
@@ -1821,7 +1878,8 @@ class SupabaseDatabaseService {
                                             userId = uid,
                                             reviewsVisibility = VisibilityLevel.COMMUNITY,
                                             activityVisibility = VisibilityLevel.COMMUNITY
-                                        )
+                                        ),
+                                        commentDecorationId = BuiltInCommentDecoration.normalizeId(p.optString("comment_decoration_id"))
                                     )
                                 }
                             }
@@ -1830,31 +1888,9 @@ class SupabaseDatabaseService {
                 }
             }
 
-            // Batch-fetch review likes + independent community note likes (no N+1 queries)
+            // Batch-fetch independent community note likes (no N+1 queries)
             val reviewLikesCount = mutableMapOf<String, Int>()
             val likedByCurrentUser = mutableSetOf<String>()
-            runCatching {
-                val likesReq = requestBuilder(
-                    "/rest/v1/review_likes?select=review_id,user_id&limit=1000",
-                    session.accessToken
-                ).get().build()
-                client.newCall(likesReq).execute().use { likesResp ->
-                    if (likesResp.isSuccessful) {
-                        val likesArr = JSONArray(likesResp.body?.string().orEmpty())
-                        for (i in 0 until likesArr.length()) {
-                            val lObj = likesArr.getJSONObject(i)
-                            val rId = lObj.optString("review_id")
-                            val uId = lObj.optString("user_id")
-                            if (rId.isNotBlank()) {
-                                reviewLikesCount[rId] = (reviewLikesCount[rId] ?: 0) + 1
-                                if (uId == session.userId) {
-                                    likedByCurrentUser.add(rId)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             runCatching {
                 val noteLikesReq = requestBuilder(
                     "/rest/v1/community_note_likes?select=note_id,user_id&limit=1000",
@@ -1881,7 +1917,7 @@ class SupabaseDatabaseService {
             val reviewsByKey = LinkedHashMap<String, CommunityReview>()
             val activity = mutableListOf<CommunityActivityItem>()
 
-            // First ingest independent community_notes
+            // Ingest exclusively from explicit public.community_notes
             for (i in 0 until communityNotesArr.length()) {
                 val row = communityNotesArr.getJSONObject(i)
                 val rowId = row.optString("id")
@@ -1910,73 +1946,8 @@ class SupabaseDatabaseService {
                 val updatedAt = row.optString("updated_at", "")
                 val hasNoteOrRating = notes.isNotBlank() || (rating != null && rating > 0.0)
                 if (hasNoteOrRating) {
-                    reviewsByKey["$uid-$animeId"] = CommunityReview(
-                        id = rowId,
-                        userId = uid,
-                        username = member.username,
-                        avatarKey = member.avatarKey,
-                        avatarUrl = member.avatarUrl,
-                        animeId = animeId,
-                        animeTitle = animeTitle,
-                        animeCoverImage = coverImage,
-                        rating = rating,
-                        reviewNotes = notes,
-                        status = WatchStatus.WATCHING,
-                        episodeProgress = 0,
-                        totalEpisodes = totalEps,
-                        updatedAt = updatedAt,
-                        likesCount = reviewLikesCount[rowId] ?: 0,
-                        likedByMe = likedByCurrentUser.contains(rowId),
-                        genres = genresList
-                    )
-                }
-            }
-
-            // Next ingest user_anime reviews & activity (enriching matching community_notes with watch progress)
-            for (i in 0 until arr.length()) {
-                val row = arr.getJSONObject(i)
-                val rowId = row.getString("id")
-                val uid = row.getString("user_id")
-                val member = memberById[uid] ?: continue
-                if (member.status != MemberStatus.ACTIVE) continue
-                val anime = row.optJSONObject("anime")
-                val animeId = anime?.optInt("anilist_id")?.takeIf { it > 0 } ?: row.optInt("anime_id", 0)
-                if (animeId <= 0) continue
-                val animeTitle = anime?.optString("title_english")?.takeIf { it.isNotBlank() && it != "null" }
-                    ?: anime?.optString("title_romaji")?.takeIf { it.isNotBlank() && it != "null" }
-                    ?: "Anime #$animeId"
-                val coverImage = anime?.optString("cover_image", "").orEmpty()
-                val rating = if (row.isNull("personal_rating")) null else row.optDouble("personal_rating")
-                val notes = row.optString("review_notes", "").trim()
-                val status = WatchStatus.fromDbValue(row.optString("status"))
-                val progress = row.optInt("episode_progress", 0)
-                val totalEps = if (anime == null || anime.isNull("episodes")) null else anime.optInt("episodes")
-                val genresArr = anime?.optJSONArray("genres")
-                val genresList = buildList {
-                    if (genresArr != null) {
-                        for (gIdx in 0 until genresArr.length()) {
-                            val g = genresArr.optString(gIdx).trim()
-                            if (g.isNotBlank()) add(g)
-                        }
-                    }
-                }
-                val updatedAt = row.optString("updated_at", "")
-
-                val key = "$uid-$animeId"
-                val existingNote = reviewsByKey[key]
-                if (existingNote != null) {
-                    val combinedGenres = (existingNote.genres + genresList).distinct()
-                    reviewsByKey[key] = existingNote.copy(
-                        status = status,
-                        episodeProgress = progress,
-                        totalEpisodes = totalEps ?: existingNote.totalEpisodes,
-                        genres = combinedGenres,
-                        isAdult = existingNote.isAdult || com.example.model.isHentaiOrAdultGenres(combinedGenres)
-                    )
-                } else {
-                    val canShowReview = member.status == MemberStatus.ACTIVE
-                    val hasNoteOrRating = notes.isNotBlank() || (rating != null && rating > 0.0)
-                    if (canShowReview && hasNoteOrRating) {
+                    val key = "$uid-$animeId"
+                    if (!reviewsByKey.containsKey(key)) {
                         reviewsByKey[key] = CommunityReview(
                             id = rowId,
                             userId = uid,
@@ -1988,36 +1959,34 @@ class SupabaseDatabaseService {
                             animeCoverImage = coverImage,
                             rating = rating,
                             reviewNotes = notes,
-                            status = status,
-                            episodeProgress = progress,
+                            status = WatchStatus.WATCHING,
+                            episodeProgress = 0,
                             totalEpisodes = totalEps,
                             updatedAt = updatedAt,
                             likesCount = reviewLikesCount[rowId] ?: 0,
                             likedByMe = likedByCurrentUser.contains(rowId),
-                            genres = genresList
+                            genres = genresList,
+                            commentDecorationId = BuiltInCommentDecoration.normalizeId(row.optString("comment_decoration_id"))
+                                ?: member.commentDecorationId
+                        )
+                        activity.add(
+                            CommunityActivityItem(
+                                id = rowId,
+                                userId = uid,
+                                username = member.username,
+                                avatarKey = member.avatarKey,
+                                avatarUrl = member.avatarUrl,
+                                animeId = animeId,
+                                animeTitle = animeTitle,
+                                animeCoverImage = coverImage,
+                                status = WatchStatus.WATCHING,
+                                episodeProgress = 0,
+                                totalEpisodes = totalEps,
+                                personalRating = rating,
+                                updatedAt = updatedAt
+                            )
                         )
                     }
-                }
-
-                val canShowActivity = member.status == MemberStatus.ACTIVE || uid == session.userId || member.privacy.activityVisibility == VisibilityLevel.COMMUNITY
-                if (canShowActivity) {
-                    activity.add(
-                        CommunityActivityItem(
-                            id = rowId,
-                            userId = uid,
-                            username = member.username,
-                            avatarKey = member.avatarKey,
-                            avatarUrl = member.avatarUrl,
-                            animeId = animeId,
-                            animeTitle = animeTitle,
-                            animeCoverImage = coverImage,
-                            status = status,
-                            episodeProgress = progress,
-                            totalEpisodes = totalEps,
-                            personalRating = rating,
-                            updatedAt = updatedAt
-                        )
-                    )
                 }
             }
             Result.success(reviewsByKey.values.toList() to activity)

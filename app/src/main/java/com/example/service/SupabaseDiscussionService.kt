@@ -216,6 +216,8 @@ class SupabaseDiscussionService {
                         .put("senderName", replyTo.senderName)
                         .put("previewText", replyTo.previewText.take(180))
                         .put("stickerCode", replyTo.stickerCode ?: JSONObject.NULL)
+                        .put("authorUserId", replyTo.authorUserId ?: JSONObject.NULL)
+                        .put("decorationId", replyTo.decorationId ?: JSONObject.NULL)
                 )
             }
             client.newCall(rpcRequest("create_anime_comment", session.accessToken, payload)).execute().use { resp ->
@@ -1119,6 +1121,12 @@ class SupabaseDiscussionService {
             .takeIf { it.isNotBlank() && it != "null" }
             ?.lowercase()
         val sticker = explicitSticker ?: extractFirstStickerCode(previewText)
+        val authorUserId = obj.optString("authorUserId")
+            .ifBlank { obj.optString("author_user_id") }
+            .takeIf { it.isNotBlank() && it != "null" }
+        val decorationId = com.example.model.BuiltInCommentDecoration.normalizeId(
+            obj.optString("decorationId").ifBlank { obj.optString("decoration_id") }
+        )
         if (msgId.isBlank() && senderName.isBlank() && previewText.isBlank() && sticker.isNullOrBlank()) {
             return null
         }
@@ -1126,7 +1134,9 @@ class SupabaseDiscussionService {
             messageId = msgId,
             senderName = senderName.ifBlank { "Member" },
             previewText = previewText,
-            stickerCode = sticker
+            stickerCode = sticker,
+            authorUserId = authorUserId,
+            decorationId = decorationId
         )
     }
 
@@ -1162,6 +1172,8 @@ class SupabaseDiscussionService {
                     } else {
                         r.quotedPreview?.takeIf { it.isNotBlank() } ?: c.content
                     }
+                    val targetAuthorId = if (refReplyId != null) matchedReply?.userId else c.userId
+                    val targetDecorationId = if (refReplyId != null) matchedReply?.commentDecorationId else c.commentDecorationId
                     byId[r.id] = AnimeCommentItem(
                         id = r.id,
                         animeId = c.animeId,
@@ -1178,10 +1190,13 @@ class SupabaseDiscussionService {
                             messageId = targetId,
                             senderName = targetSender,
                             previewText = rawPreview.take(180),
-                            stickerCode = extractFirstStickerCode(rawPreview)
+                            stickerCode = extractFirstStickerCode(rawPreview),
+                            authorUserId = targetAuthorId,
+                            decorationId = targetDecorationId
                         ),
                         sourceType = "reply",
-                        threadId = r.threadId.ifBlank { th.id }
+                        threadId = r.threadId.ifBlank { th.id },
+                        commentDecorationId = r.commentDecorationId
                     )
                 }
             }
@@ -1235,7 +1250,10 @@ class SupabaseDiscussionService {
             threads = threads,
             replyTo = parseReplyTo(obj.opt("reply_to")),
             sourceType = obj.optString("source_type", "comment").ifBlank { "comment" },
-            threadId = obj.optString("thread_id").takeIf { it.isNotBlank() && it != "null" }
+            threadId = obj.optString("thread_id").takeIf { it.isNotBlank() && it != "null" },
+            commentDecorationId = com.example.model.BuiltInCommentDecoration.normalizeId(
+                obj.optString("comment_decoration_id")
+            )
         )
     }
 
@@ -1262,7 +1280,10 @@ class SupabaseDiscussionService {
             quotedPreview = obj.optString("quoted_preview").takeIf { it.isNotBlank() && it != "null" },
             createdAt = obj.optString("created_at", ""),
             updatedAt = obj.optString("updated_at", ""),
-            mentions = parseMentions(obj.optJSONArray("mentions"))
+            mentions = parseMentions(obj.optJSONArray("mentions")),
+            commentDecorationId = com.example.model.BuiltInCommentDecoration.normalizeId(
+                obj.optString("comment_decoration_id")
+            )
         )
     }
 

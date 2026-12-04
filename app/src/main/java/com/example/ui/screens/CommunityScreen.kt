@@ -3005,6 +3005,7 @@ internal fun EditorialCommunityNoteCard(
     review: CommunityReview,
     onClick: () -> Unit,
     showAnimeHeader: Boolean = true,
+    viewerUserId: String? = null,
     onToggleLike: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null
 ) {
@@ -3074,10 +3075,15 @@ internal fun EditorialCommunityNoteCard(
             }
 
             if (review.reviewNotes.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.elevatedSurface.copy(alpha = if (colors.isDark) 0.55f else 0.72f),
-                    modifier = Modifier.fillMaxWidth()
+                com.example.ui.widgets.DecoratedMessageBubble(
+                    decorationId = review.commentDecorationId,
+                    authorUserId = review.userId,
+                    viewerUserId = viewerUserId,
+                    bubbleShape = RoundedCornerShape(18.dp),
+                    bubbleColor = colors.elevatedSurface.copy(alpha = if (colors.isDark) 0.55f else 0.72f),
+                    defaultBorder = null,
+                    modifier = Modifier.fillMaxWidth(),
+                    bubbleModifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier

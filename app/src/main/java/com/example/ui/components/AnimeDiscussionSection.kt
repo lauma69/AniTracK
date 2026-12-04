@@ -98,6 +98,9 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import com.example.ui.widgets.CompactReplyDecorationStrip
+import com.example.ui.widgets.DecoratedMessageBubble
+import com.example.ui.widgets.isAuthorViewingOwnDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -201,7 +204,9 @@ private data class ReplyComposerTarget(
     val messageId: String,
     val senderName: String,
     val previewText: String,
-    val stickerCode: String? = null
+    val stickerCode: String? = null,
+    val authorUserId: String? = null,
+    val decorationId: String? = null
 )
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
@@ -372,7 +377,9 @@ fun AnimeDiscussionSection(
                     messageId = it.messageId,
                     senderName = it.senderName,
                     previewText = it.previewText.take(180),
-                    stickerCode = it.stickerCode
+                    stickerCode = it.stickerCode,
+                    authorUserId = it.authorUserId,
+                    decorationId = it.decorationId
                 )
             }
             viewModel.postAnimeComment(
@@ -574,6 +581,7 @@ fun AnimeDiscussionSection(
 
                             LivTrAkChatMessageItem(
                                 comment = displayComment,
+                                currentUserId = currentUserId,
                                 isMine = isMine,
                                 isSignedIn = isSignedIn,
                                 isHighlighted = isHighlighted,
@@ -594,7 +602,9 @@ fun AnimeDiscussionSection(
                                         messageId = comment.id,
                                         senderName = comment.username,
                                         previewText = formatPlainPreviewWithEmojis(comment.content).take(180),
-                                        stickerCode = extractFirstStickerCode(comment.content)
+                                        stickerCode = extractFirstStickerCode(comment.content),
+                                        authorUserId = comment.userId,
+                                        decorationId = comment.commentDecorationId
                                     )
                                 },
                                 onStartEditComment = {
@@ -949,6 +959,7 @@ fun AnimeDiscussionSection(
 @Composable
 private fun LivTrAkChatMessageItem(
     comment: AnimeCommentItem,
+    currentUserId: String?,
     isMine: Boolean,
     isSignedIn: Boolean,
     isHighlighted: Boolean,
@@ -1116,6 +1127,7 @@ private fun LivTrAkChatMessageItem(
                         comment.replyTo?.let { quote ->
                             FlatQuotedReplyPreviewCard(
                                 replyTo = quote,
+                                viewerUserId = currentUserId,
                                 emojiById = emojiById,
                                 onClick = { onJumpToQuoted(quote.messageId) },
                                 modifier = Modifier.widthIn(max = 260.dp)
@@ -1146,13 +1158,15 @@ private fun LivTrAkChatMessageItem(
                         }
                     }
                 } else {
-                    Surface(
-                        shape = bubbleShape,
-                        color = bubbleBg,
-                        border = BorderStroke(1.dp, bubbleBorder),
-                        modifier = Modifier
+                    DecoratedMessageBubble(
+                        decorationId = if (isEditing) null else comment.commentDecorationId,
+                        authorUserId = comment.userId,
+                        viewerUserId = currentUserId,
+                        bubbleShape = bubbleShape,
+                        bubbleColor = bubbleBg,
+                        defaultBorder = BorderStroke(1.dp, bubbleBorder),
+                        bubbleModifier = Modifier
                             .widthIn(max = 310.dp)
-                            .clip(bubbleShape)
                             .then(pressGestureModifier)
                             .testTag("discussion_comment_card_${comment.id}")
                     ) {
@@ -1183,6 +1197,7 @@ private fun LivTrAkChatMessageItem(
                                 comment.replyTo?.let { quote ->
                                     FlatQuotedReplyPreviewCard(
                                         replyTo = quote,
+                                        viewerUserId = currentUserId,
                                         emojiById = emojiById,
                                         onClick = { onJumpToQuoted(quote.messageId) }
                                     )
@@ -1270,6 +1285,7 @@ private fun LivTrAkChatMessageItem(
 @Composable
 private fun FlatQuotedReplyPreviewCard(
     replyTo: FlatReplyTo,
+    viewerUserId: String?,
     emojiById: Map<String, CommunityEmoji>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1286,6 +1302,8 @@ private fun FlatQuotedReplyPreviewCard(
             replyTo.previewText.trim()
         }
     }
+    val hasQuoteDecoration = com.example.model.BuiltInCommentDecoration.fromId(replyTo.decorationId) != null
+    val isAuthorQuote = isAuthorViewingOwnDecoration(replyTo.authorUserId, viewerUserId)
 
     val replySurfaceColor = if (AppTheme.colors.isDark) {
         Color.White.copy(alpha = 0.08f)
@@ -1313,6 +1331,13 @@ private fun FlatQuotedReplyPreviewCard(
                     .clip(CircleShape)
                     .background(LivTrAkGold)
             )
+            if (hasQuoteDecoration && !isAuthorQuote) {
+                CompactReplyDecorationStrip(
+                    decorationId = replyTo.decorationId,
+                    authorUserId = replyTo.authorUserId,
+                    viewerUserId = viewerUserId
+                )
+            }
             Column(
                 modifier = Modifier.weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(1.dp)
@@ -1350,6 +1375,13 @@ private fun FlatQuotedReplyPreviewCard(
                         )
                     }
                 }
+            }
+            if (hasQuoteDecoration && isAuthorQuote) {
+                CompactReplyDecorationStrip(
+                    decorationId = replyTo.decorationId,
+                    authorUserId = replyTo.authorUserId,
+                    viewerUserId = viewerUserId
+                )
             }
         }
     }

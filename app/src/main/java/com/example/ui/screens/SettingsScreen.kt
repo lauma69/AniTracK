@@ -99,8 +99,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.config.AppConfig
+import com.example.model.BuiltInAvatar
+import com.example.model.BuiltInAvatarFrame
+import com.example.model.CUSTOMIZATION_UNLOCK_XP
 import com.example.model.DatabaseStorageStats
 import com.example.model.ThemeModePreference
+import com.example.model.UserProfile
 import com.example.model.WatchlistLayoutMode
 import com.example.ui.theme.AppRadius
 import com.example.ui.theme.AppSpacing
@@ -119,6 +123,8 @@ import com.example.ui.widgets.AppCard
 import com.example.ui.widgets.AppIconButton
 import com.example.ui.widgets.AppPrimaryButton
 import com.example.ui.widgets.AppSecondaryButton
+import com.example.ui.widgets.CommentDecorationsDialog
+import com.example.ui.widgets.CommentDecorationsTriggerButton
 import com.example.ui.widgets.ObsidianAmbientBackground
 import com.example.util.ErrorSanitizer
 import com.example.viewmodel.AnimeViewModel
@@ -142,6 +148,9 @@ fun SettingsScreen(
 ) {
     val colors = AppTheme.colors
     val profile by viewModel.userProfile.collectAsState()
+    val watchlist by viewModel.watchlist.collectAsState()
+    val communityReviews by viewModel.communityReviews.collectAsState()
+    val isProfileSaving by viewModel.isProfileSaving.collectAsState()
     val preferences by viewModel.preferences.collectAsState()
     val isDeletingAccount by viewModel.isDeletingAccount.collectAsState()
     val deleteAccountError by viewModel.deleteAccountError.collectAsState()
@@ -149,7 +158,23 @@ fun SettingsScreen(
     val storageStats by viewModel.storageStats.collectAsState()
     val isStorageStatsLoading by viewModel.isStorageStatsLoading.collectAsState()
 
+    val activeFrame = remember(profile?.avatarKey) { BuiltInAvatarFrame.fromRawKey(profile?.avatarKey) }
+    val userXp = remember(watchlist, communityReviews, profile?.id, profile?.xp) {
+        val ids = HashSet<Int>()
+        watchlist.forEach { if ((it.userScore ?: 0) > 0) ids.add(it.id) }
+        val uid = profile?.id
+        if (!uid.isNullOrBlank()) {
+            communityReviews.forEach {
+                if (it.userId == uid && (it.rating ?: 0.0) > 0.0) ids.add(it.animeId)
+            }
+        }
+        maxOf(profile?.xp ?: 0, ids.size)
+    }
+    val customizationsUnlocked = userXp >= CUSTOMIZATION_UNLOCK_XP
+
     var selectedCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    var showAvatarFramesDialog by remember { mutableStateOf(false) }
+    var showCommentDecorationsDialog by remember { mutableStateOf(false) }
     var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
@@ -377,8 +402,14 @@ fun SettingsScreen(
                             AppearanceSettingsTabContent(
                                 themeMode = preferences.themeMode,
                                 accentTheme = preferences.accentTheme,
+                                profile = profile,
+                                activeFrame = activeFrame,
+                                userXp = userXp,
+                                customizationsUnlocked = customizationsUnlocked,
                                 onSelectThemeMode = { viewModel.setThemeMode(it) },
-                                onSelectAccentTheme = { viewModel.setAccentTheme(it) }
+                                onSelectAccentTheme = { viewModel.setAccentTheme(it) },
+                                onOpenAvatarFrames = { showAvatarFramesDialog = true },
+                                onOpenCommentDecorations = { showCommentDecorationsDialog = true }
                             )
                         }
 
@@ -764,6 +795,39 @@ fun SettingsScreen(
             }
         )
     }
+
+    if (showAvatarFramesDialog) {
+        AvatarFramesDialog(
+            currentAvatarKey = profile?.avatarKey ?: BuiltInAvatar.AVATAR_1.key,
+            username = profile?.username ?: "A",
+            activeFrame = activeFrame,
+            userXp = userXp,
+            framesUnlocked = customizationsUnlocked,
+            isSaving = isProfileSaving,
+            onSelectFrame = { selectedFrame ->
+                viewModel.equipAvatarFrame(selectedFrame?.key, userXp)
+            },
+            onDismiss = { showAvatarFramesDialog = false }
+        )
+    }
+
+    if (showCommentDecorationsDialog) {
+        CommentDecorationsDialog(
+            avatarKey = profile?.avatarKey ?: BuiltInAvatar.AVATAR_1.key,
+            avatarUrl = profile?.avatarUrl,
+            username = profile?.username ?: "Member",
+            currentUserId = profile?.id,
+            equippedDecorationId = profile?.commentDecorationId,
+            userXp = userXp,
+            onSelectDecoration = { selectedDecId ->
+                viewModel.equipCommentDecoration(selectedDecId, userXp)
+            },
+            onLockedAttempt = {
+                viewModel.equipCommentDecoration("dec_arlecchino", userXp)
+            },
+            onDismiss = { showCommentDecorationsDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -888,8 +952,14 @@ private val QuickCustomAccentColors = listOf(
 private fun AppearanceSettingsTabContent(
     themeMode: ThemeModePreference,
     accentTheme: String,
+    profile: UserProfile?,
+    activeFrame: BuiltInAvatarFrame?,
+    userXp: Int,
+    customizationsUnlocked: Boolean,
     onSelectThemeMode: (ThemeModePreference) -> Unit,
-    onSelectAccentTheme: (String) -> Unit
+    onSelectAccentTheme: (String) -> Unit,
+    onOpenAvatarFrames: () -> Unit,
+    onOpenCommentDecorations: () -> Unit
 ) {
     val colors = AppTheme.colors
     val normalizedAccent = remember(accentTheme) { normalizeAccentThemeKey(accentTheme) }
@@ -1138,6 +1208,27 @@ private fun AppearanceSettingsTabContent(
                     }
                 }
             }
+        }
+
+        // Section 3A: Avatar Frames (Preserved Collection — Unified 50 XP Unlock)
+        item(key = "appearance_avatar_frames") {
+            AvatarFramesTriggerButton(
+                currentAvatarKey = profile?.avatarKey ?: BuiltInAvatar.AVATAR_1.key,
+                username = profile?.username ?: "A",
+                activeFrame = activeFrame,
+                userXp = userXp,
+                framesUnlocked = customizationsUnlocked,
+                onClick = onOpenAvatarFrames
+            )
+        }
+
+        // Section 3B: Comment Decorations (Illustrated Character Collection — Shared 50 XP Unlock)
+        item(key = "appearance_comment_decorations") {
+            CommentDecorationsTriggerButton(
+                equippedDecorationId = profile?.commentDecorationId,
+                userXp = userXp,
+                onClick = onOpenCommentDecorations
+            )
         }
     }
 }

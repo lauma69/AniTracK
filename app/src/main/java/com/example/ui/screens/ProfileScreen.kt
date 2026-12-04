@@ -78,6 +78,7 @@ import com.example.config.AppConfig
 import com.example.model.AVATAR_FRAME_UNLOCK_XP
 import com.example.model.BuiltInAvatar
 import com.example.model.BuiltInAvatarFrame
+import com.example.model.CUSTOMIZATION_UNLOCK_XP
 import com.example.model.MemberStatus
 import com.example.model.StarRatingUtils
 import com.example.ui.theme.AppRadius
@@ -91,6 +92,8 @@ import com.example.ui.theme.TabularNumSmall
 import com.example.ui.widgets.AppCard
 import com.example.ui.widgets.AppIconButton
 import com.example.ui.widgets.AppPrimaryButton
+import com.example.ui.widgets.CommentDecorationsDialog
+import com.example.ui.widgets.CommentDecorationsTriggerButton
 import com.example.ui.widgets.MemberAvatar
 import com.example.ui.widgets.ObsidianAmbientBackground
 import com.example.ui.widgets.ResilientPosterImage
@@ -118,6 +121,7 @@ fun ProfileScreen(
     var showAvatarDialog by remember { mutableStateOf(false) }
     var showAvatarFramesDialog by remember { mutableStateOf(false) }
     var showUsernameDialog by remember { mutableStateOf(false) }
+    var showCommentDecorationsDialog by remember { mutableStateOf(false) }
     var showLeaveCommunityConfirm by remember { mutableStateOf(false) }
 
     var draftAvatarKey by remember(profile?.avatarKey) {
@@ -139,7 +143,10 @@ fun ProfileScreen(
         }
         maxOf(profile?.xp ?: 0, ids.size)
     }
-    val framesUnlocked = userXp >= AVATAR_FRAME_UNLOCK_XP
+    val framesUnlocked = userXp >= CUSTOMIZATION_UNLOCK_XP
+    androidx.compose.runtime.LaunchedEffect(profile?.id, userXp) {
+        viewModel.checkAndNotifyCustomizationUnlock(profile?.id, userXp)
+    }
     val watchedAnimeCount = remember(watchlist) { watchlist.count { it.watchedEpisodeCount >= 1 } }
     val meanScore = remember(watchlist) {
         val scored = watchlist.mapNotNull { it.userScore?.takeIf { s -> s > 0 } }
@@ -348,7 +355,7 @@ fun ProfileScreen(
                     }
                 }
 
-                // Avatar Frames Trigger Button (Opens dedicated Avatar Frames section; unlocks at 50 XP)
+                // A. Avatar Frames Trigger Button (Preserved existing collection; unified 50 XP unlock)
                 item {
                     AvatarFramesTriggerButton(
                         currentAvatarKey = profile?.avatarKey ?: BuiltInAvatar.AVATAR_1.key,
@@ -357,6 +364,15 @@ fun ProfileScreen(
                         userXp = userXp,
                         framesUnlocked = framesUnlocked,
                         onClick = { showAvatarFramesDialog = true }
+                    )
+                }
+
+                // B. Comment Decorations Trigger Button (Separate illustrated character category; shared 50 XP unlock)
+                item {
+                    CommentDecorationsTriggerButton(
+                        equippedDecorationId = profile?.commentDecorationId,
+                        userXp = userXp,
+                        onClick = { showCommentDecorationsDialog = true }
                     )
                 }
 
@@ -858,6 +874,24 @@ fun ProfileScreen(
         )
     }
 
+    if (showCommentDecorationsDialog) {
+        CommentDecorationsDialog(
+            avatarKey = profile?.avatarKey ?: BuiltInAvatar.AVATAR_1.key,
+            avatarUrl = profile?.avatarUrl,
+            username = profile?.username ?: "Member",
+            currentUserId = profile?.id,
+            equippedDecorationId = profile?.commentDecorationId,
+            userXp = userXp,
+            onSelectDecoration = { selectedDecId ->
+                viewModel.equipCommentDecoration(selectedDecId, userXp)
+            },
+            onLockedAttempt = {
+                viewModel.equipCommentDecoration("dec_arlecchino", userXp)
+            },
+            onDismiss = { showCommentDecorationsDialog = false }
+        )
+    }
+
     if (showLeaveCommunityConfirm) {
         AlertDialog(
             onDismissRequest = { showLeaveCommunityConfirm = false },
@@ -926,7 +960,7 @@ private fun ProfileStatTile(label: String, value: String, modifier: Modifier = M
 }
 
 @Composable
-private fun AvatarFramesTriggerButton(
+internal fun AvatarFramesTriggerButton(
     currentAvatarKey: String,
     username: String,
     activeFrame: BuiltInAvatarFrame?,
@@ -1056,7 +1090,7 @@ private fun AvatarFramesTriggerButton(
 }
 
 @Composable
-private fun AvatarFramesDialog(
+internal fun AvatarFramesDialog(
     currentAvatarKey: String,
     username: String,
     activeFrame: BuiltInAvatarFrame?,
@@ -1241,7 +1275,7 @@ private fun AvatarFramesDialog(
                     }
                 }
 
-                // 3-Column Frame Grid (None + 10 Collector Frames)
+                // 3-Column Frame Grid (None + All Collector Frames)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier

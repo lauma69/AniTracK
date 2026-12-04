@@ -85,6 +85,11 @@ fun BuiltInAvatarFrame.drawableRes(): Int = when (this) {
     BuiltInAvatarFrame.FRAME_8 -> R.drawable.avatar_frame_8
     BuiltInAvatarFrame.FRAME_9 -> R.drawable.avatar_frame_9
     BuiltInAvatarFrame.FRAME_10 -> R.drawable.avatar_frame_10
+    BuiltInAvatarFrame.FRAME_11 -> R.drawable.avatar_frame_11
+    BuiltInAvatarFrame.FRAME_12 -> R.drawable.avatar_frame_12
+    BuiltInAvatarFrame.FRAME_13 -> R.drawable.avatar_frame_13
+    BuiltInAvatarFrame.FRAME_14 -> R.drawable.avatar_frame_14
+    BuiltInAvatarFrame.FRAME_15 -> R.drawable.avatar_frame_15
 }
 
 @Composable

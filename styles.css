@@ -7053,3 +7053,430 @@ svg {
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
 }
 
+/* ============================================================================
+   COMMENT DECORATIONS — HOYOLAB-INSPIRED ILLUSTRATED CHARACTER OVERLAYS
+   Artwork-only horizontal mirroring:
+     - Author viewing own message: original artwork anchored RIGHT (scaleX(1))
+     - Other viewer: mirrored artwork anchored LEFT (scaleX(-1))
+   Message text, usernames, avatars, timestamps, and buttons are NEVER flipped.
+   ============================================================================ */
+
+.c-msg.has-dec-msg {
+  margin-top: 8px;
+}
+
+.c-dec-stage {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  max-width: 100%;
+  padding-top: 28px;
+  overflow: visible;
+}
+
+.c-dec-stage.dec-side-right {
+  align-items: flex-end;
+}
+
+.c-dec-stage.dec-side-left {
+  align-items: flex-start;
+}
+
+.c-dec-artwork-layer {
+  position: absolute;
+  top: -2px;
+  height: 46px;
+  max-width: calc(100% + 14px);
+  pointer-events: none;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  overflow: visible;
+  user-select: none;
+}
+
+.c-dec-stage.dec-side-right .c-dec-artwork-layer {
+  right: -6px;
+  left: auto;
+  justify-content: flex-end;
+}
+
+.c-dec-stage.dec-side-left .c-dec-artwork-layer {
+  left: -6px;
+  right: auto;
+  justify-content: flex-start;
+}
+
+.c-dec-artwork-img {
+  height: 46px;
+  width: auto;
+  max-width: 240px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.32));
+  transform: scaleX(1);
+  transform-origin: center center;
+}
+
+.c-dec-artwork-img.is-mirrored {
+  transform: scaleX(-1);
+}
+
+.c-bubble.has-comment-dec {
+  position: relative;
+  z-index: 1;
+  min-width: 176px;
+  padding-top: 13px;
+  border: 1.5px solid color-mix(in srgb, var(--dec-accent, var(--accent-primary)) 46%, var(--border-subtle));
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--dec-accent, var(--accent-primary)) 14%, transparent);
+}
+
+.c-bubble.has-comment-dec .c-bubble-body-text {
+  position: relative;
+  z-index: 2;
+}
+
+/* Compact Reply Quote Preview Decoration Accent */
+.c-quote-preview.has-quote-dec {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-left-color: var(--dec-accent, var(--accent-primary));
+  background: color-mix(in srgb, var(--dec-accent, var(--accent-primary)) 9%, var(--surface-subtle));
+}
+
+.c-quote-content-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.c-quote-dec-strip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 22px;
+  max-width: 66px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.c-quote-dec-strip.dec-side-right {
+  order: 2;
+}
+
+.c-quote-dec-strip.dec-side-left {
+  order: 0;
+}
+
+.c-quote-dec-img {
+  height: 22px;
+  width: auto;
+  max-width: 66px;
+  object-fit: contain;
+  display: block;
+  transform: scaleX(1);
+}
+
+.c-quote-dec-img.is-mirrored {
+  transform: scaleX(-1);
+}
+
+/* Community Review Card Decoration Banner */
+.community-comment-item.has-review-dec {
+  position: relative;
+  margin-top: 18px;
+  padding-top: 18px;
+  overflow: visible;
+  border-color: color-mix(in srgb, var(--dec-accent, var(--accent-primary)) 44%, var(--border-subtle));
+}
+
+.c-review-dec-banner {
+  position: absolute;
+  top: -22px;
+  height: 40px;
+  pointer-events: none;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+}
+
+.c-review-dec-banner.dec-side-right {
+  right: 8px;
+  left: auto;
+}
+
+.c-review-dec-banner.dec-side-left {
+  left: 8px;
+  right: auto;
+}
+
+.c-review-dec-banner .c-dec-artwork-img {
+  height: 40px;
+  max-width: 190px;
+}
+
+/* Profile & Settings Trigger Thumbnail */
+.comment-dec-trigger-thumb {
+  width: 68px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--elevated-surface);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.comment-dec-trigger-thumb.compact {
+  width: 56px;
+  height: 36px;
+}
+
+.comment-dec-trigger-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.settings-customization-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--elevated-surface);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 150ms ease, background 150ms ease, transform 140ms ease;
+}
+
+.settings-customization-row:hover {
+  border-color: var(--accent-border);
+  background: var(--surface-subtle-hover);
+  transform: translateY(-1px);
+}
+
+/* Comment Decorations Gallery Modal */
+.comment-dec-modal-sheet {
+  max-width: 720px;
+  width: 96%;
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+.comment-dec-xp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.comment-dec-live-preview-box {
+  border-radius: 20px;
+  padding: 14px;
+  background: var(--elevated-surface);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 16px;
+}
+
+.comment-dec-live-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 12px;
+}
+
+.comment-dec-preview-lanes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.comment-dec-preview-lane {
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-subtle);
+  overflow: visible;
+}
+
+.comment-dec-lane-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.comment-dec-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 10px;
+}
+
+.comment-dec-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 18px;
+  background: var(--elevated-surface);
+  border: 1.5px solid var(--border-subtle);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.comment-dec-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--dec-accent, var(--accent-primary)) 60%, var(--border-subtle));
+}
+
+.comment-dec-card.is-previewing {
+  border-color: var(--dec-accent, var(--accent-primary));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--dec-accent, var(--accent-primary)) 22%, transparent);
+}
+
+.comment-dec-card.is-equipped {
+  background: linear-gradient(155deg, var(--accent-soft), var(--elevated-surface));
+}
+
+.comment-dec-card.is-locked {
+  opacity: 0.86;
+}
+
+.comment-dec-card-art {
+  position: relative;
+  height: 58px;
+  border-radius: 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  overflow: hidden;
+}
+
+.comment-dec-card-art.is-none {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.comment-dec-card-art img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.25));
+}
+
+.comment-dec-lock-corner {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(15, 16, 24, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+
+.comment-dec-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.comment-dec-card-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.comment-dec-card-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.comment-dec-pill {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+}
+
+.comment-dec-pill.equipped {
+  background: rgba(74, 222, 128, 0.16);
+  border: 1px solid rgba(74, 222, 128, 0.42);
+  color: #4ADE80;
+}
+
+.comment-dec-pill.locked {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  color: var(--accent-primary);
+}
+
+.comment-dec-pill.ready {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .comment-dec-preview-lanes {
+    grid-template-columns: 1fr;
+  }
+
+  .c-dec-stage {
+    padding-top: 24px;
+  }
+
+  .c-dec-artwork-layer,
+  .c-dec-artwork-img {
+    height: 40px;
+    max-width: 196px;
+  }
+
+  .c-bubble.has-comment-dec {
+    min-width: 152px;
+  }
+}
+
+

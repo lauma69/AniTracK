@@ -29,7 +29,8 @@ data class CommentReplyItem(
     val quotedPreview: String? = null,
     val createdAt: String,
     val updatedAt: String,
-    val mentions: List<ContentMention> = emptyList()
+    val mentions: List<ContentMention> = emptyList(),
+    val commentDecorationId: String? = null
 )
 
 data class CommentReplyThread(
@@ -47,7 +48,9 @@ data class FlatReplyTo(
     val messageId: String,
     val senderName: String,
     val previewText: String = "",
-    val stickerCode: String? = null
+    val stickerCode: String? = null,
+    val authorUserId: String? = null,
+    val decorationId: String? = null
 )
 
 data class AnimeCommentItem(
@@ -64,7 +67,8 @@ data class AnimeCommentItem(
     val threads: List<CommentReplyThread> = emptyList(),
     val replyTo: FlatReplyTo? = null,
     val sourceType: String = "comment",
-    val threadId: String? = null
+    val threadId: String? = null,
+    val commentDecorationId: String? = null
 ) {
     val totalReplyCount: Int
         get() = threads.sumOf { it.replies.size }

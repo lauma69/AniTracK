@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     username TEXT NOT NULL UNIQUE,
     avatar_key TEXT NOT NULL DEFAULT 'avatar_1',
     avatar_url TEXT,
+    avatar_frame TEXT DEFAULT NULL,
+    comment_decoration_id TEXT DEFAULT NULL,
+    xp INTEGER NOT NULL DEFAULT 0 CHECK (xp >= 0),
     bio TEXT DEFAULT '',
     role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member')),
     can_generate_invites BOOLEAN NOT NULL DEFAULT FALSE,
@@ -1022,7 +1025,7 @@ CREATE POLICY anime_update_active_member ON public.anime
     USING (auth.uid() IS NOT NULL AND public.is_active_member(auth.uid()))
     WITH CHECK (auth.uid() IS NOT NULL AND public.is_active_member(auth.uid()) AND anilist_id > 0);
 
--- 6.3 user_anime (owner CRUD for any signed-in user + community-gated SELECT of friends' ratings/notes)
+-- 6.3 user_anime (owner CRUD for any signed-in user + explicit watchlist visibility only; never used as public community posts)
 DROP POLICY IF EXISTS user_anime_select_policy ON public.user_anime;
 CREATE POLICY user_anime_select_policy ON public.user_anime
     FOR SELECT USING (
@@ -1030,26 +1033,25 @@ CREATE POLICY user_anime_select_policy ON public.user_anime
         OR (
             public.is_active_member(auth.uid())
             AND public.is_active_member(user_id)
-            AND (
-                public.can_view_user_domain(user_id, 'watchlist')
-                OR public.can_view_user_domain(user_id, 'reviews')
-                OR public.can_view_user_domain(user_id, 'activity')
-            )
+            AND public.can_view_user_domain(user_id, 'watchlist')
         )
     );
 
 DROP POLICY IF EXISTS user_anime_insert_own ON public.user_anime;
 CREATE POLICY user_anime_insert_own ON public.user_anime
-    FOR INSERT WITH CHECK (auth.uid() = user_id);
+    FOR INSERT TO authenticated
+    WITH CHECK (auth.uid() IS NOT NULL AND auth.uid() = user_id);
 
 DROP POLICY IF EXISTS user_anime_update_own ON public.user_anime;
 CREATE POLICY user_anime_update_own ON public.user_anime
-    FOR UPDATE USING (auth.uid() = user_id)
-    WITH CHECK (auth.uid() = user_id);
+    FOR UPDATE TO authenticated
+    USING (auth.uid() IS NOT NULL AND auth.uid() = user_id)
+    WITH CHECK (auth.uid() IS NOT NULL AND auth.uid() = user_id);
 
 DROP POLICY IF EXISTS user_anime_delete_own ON public.user_anime;
 CREATE POLICY user_anime_delete_own ON public.user_anime
-    FOR DELETE USING (auth.uid() = user_id);
+    FOR DELETE TO authenticated
+    USING (auth.uid() IS NOT NULL AND auth.uid() = user_id);
 
 -- 6.4 collections (owner CRUD + community visibility)
 DROP POLICY IF EXISTS collections_select_policy ON public.collections;
@@ -1479,11 +1481,15 @@ CREATE TABLE IF NOT EXISTS public.community_notes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     anime_id INTEGER NOT NULL REFERENCES public.anime(anilist_id) ON DELETE CASCADE,
-    rating NUMERIC(3, 1) CHECK (rating IS NULL OR (rating >= 0 AND rating <= 10)),
+    rating NUMERIC(3, 1) CHECK (rating IS NULL OR (rating > 0 AND rating <= 10)),
     note_text TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT unique_community_notes_user_anime UNIQUE (user_id, anime_id)
+    CONSTRAINT unique_community_notes_user_anime UNIQUE (user_id, anime_id),
+    CONSTRAINT chk_community_notes_non_empty CHECK (
+        (rating IS NOT NULL AND rating > 0 AND rating <= 10)
+        OR length(trim(COALESCE(note_text, ''))) > 0
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_community_notes_anime_updated
@@ -1498,11 +1504,20 @@ RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 BEGIN
+    IF auth.uid() IS NOT NULL AND NEW.user_id <> auth.uid() THEN
+        RAISE EXCEPTION 'Unauthorized: cannot create or modify community notes for another user';
+    END IF;
     NEW.updated_at = NOW();
     IF NEW.note_text IS NULL THEN
         NEW.note_text = '';
-    ELSIF char_length(NEW.note_text) > 500 THEN
+    ELSE
         NEW.note_text = left(trim(NEW.note_text), 500);
+    END IF;
+    IF NEW.rating IS NOT NULL AND NEW.rating <= 0 THEN
+        NEW.rating = NULL;
+    END IF;
+    IF NEW.rating IS NULL AND length(trim(NEW.note_text)) = 0 THEN
+        RAISE EXCEPTION 'Community post requires an explicit star rating or review note';
     END IF;
     RETURN NEW;
 END;
@@ -1519,18 +1534,42 @@ DROP POLICY IF EXISTS community_notes_select_policy ON public.community_notes;
 CREATE POLICY community_notes_select_policy ON public.community_notes
     FOR SELECT USING (
         auth.uid() = user_id
-        OR (public.is_active_member(auth.uid()) AND public.is_active_member(user_id))
+        OR (
+            public.is_active_member(auth.uid())
+            AND public.is_active_member(user_id)
+            AND (
+                COALESCE(rating, 0) > 0
+                OR length(trim(COALESCE(note_text, ''))) > 0
+            )
+        )
     );
 DROP POLICY IF EXISTS community_notes_insert_own ON public.community_notes;
 CREATE POLICY community_notes_insert_own ON public.community_notes
-    FOR INSERT WITH CHECK (auth.uid() = user_id);
+    FOR INSERT TO authenticated
+    WITH CHECK (
+        auth.uid() IS NOT NULL
+        AND auth.uid() = user_id
+        AND (
+            (rating IS NOT NULL AND rating > 0 AND rating <= 10)
+            OR length(trim(COALESCE(note_text, ''))) > 0
+        )
+    );
 DROP POLICY IF EXISTS community_notes_update_own ON public.community_notes;
 CREATE POLICY community_notes_update_own ON public.community_notes
-    FOR UPDATE USING (auth.uid() = user_id)
-    WITH CHECK (auth.uid() = user_id);
+    FOR UPDATE TO authenticated
+    USING (auth.uid() IS NOT NULL AND auth.uid() = user_id)
+    WITH CHECK (
+        auth.uid() IS NOT NULL
+        AND auth.uid() = user_id
+        AND (
+            (rating IS NOT NULL AND rating > 0 AND rating <= 10)
+            OR length(trim(COALESCE(note_text, ''))) > 0
+        )
+    );
 DROP POLICY IF EXISTS community_notes_delete_own ON public.community_notes;
 CREATE POLICY community_notes_delete_own ON public.community_notes
-    FOR DELETE USING (auth.uid() = user_id);
+    FOR DELETE TO authenticated
+    USING (auth.uid() IS NOT NULL AND auth.uid() = user_id);
 
 CREATE TABLE IF NOT EXISTS public.community_note_likes (
     user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -1567,9 +1606,15 @@ DECLARE
     v_effective_total INTEGER;
     v_official_finished BOOLEAN := FALSE;
 BEGIN
+    IF auth.uid() IS NOT NULL AND NEW.user_id <> auth.uid() THEN
+        RAISE EXCEPTION 'Unauthorized: cannot create or modify library records for another user';
+    END IF;
     NEW.updated_at = NOW();
     IF NEW.review_notes IS NOT NULL AND char_length(NEW.review_notes) > 500 THEN
         NEW.review_notes = left(trim(NEW.review_notes), 500);
+    END IF;
+    IF NEW.personal_rating IS NOT NULL AND NEW.personal_rating <= 0 THEN
+        NEW.personal_rating = NULL;
     END IF;
     IF NEW.episode_progress IS NULL OR NEW.episode_progress < 0 THEN
         NEW.episode_progress = 0;
@@ -1691,11 +1736,15 @@ DECLARE
     v_row public.community_notes%ROWTYPE;
 BEGIN
     IF v_user_id IS NULL THEN RAISE EXCEPTION 'Authentication required'; END IF;
+    IF p_anime_id IS NULL OR p_anime_id <= 0 THEN RAISE EXCEPTION 'Valid anime_id is required'; END IF;
     IF p_rating IS NOT NULL THEN
         IF p_rating < 0 OR p_rating > 10 THEN RAISE EXCEPTION 'Rating must be between 0 and 10'; END IF;
         v_clean_rating := CASE WHEN p_rating > 0 THEN ROUND(p_rating, 1) ELSE NULL END;
     ELSE
         v_clean_rating := NULL;
+    END IF;
+    IF v_clean_rating IS NULL AND length(v_clean_note) = 0 THEN
+        RAISE EXCEPTION 'Please provide a star rating or a review note before submitting';
     END IF;
     INSERT INTO public.community_notes (user_id, anime_id, rating, note_text)
     VALUES (v_user_id, p_anime_id, v_clean_rating, v_clean_note)

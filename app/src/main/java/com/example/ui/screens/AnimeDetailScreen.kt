@@ -1318,6 +1318,7 @@ fun AnimeDetailScreen(
                                         review = rev,
                                         onClick = { onSelectAnime(rev.animeId) },
                                         showAnimeHeader = false,
+                                        viewerUserId = profile?.id,
                                         onToggleLike = { viewModel.toggleReviewLike(rev) },
                                         onEdit = if (profile != null && rev.userId == profile?.id) {
                                             { showTrackingEditor = true }

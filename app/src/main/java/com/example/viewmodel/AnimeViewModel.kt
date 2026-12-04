@@ -430,6 +430,10 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
         "anime_universe_season_overrides_v1",
         android.content.Context.MODE_PRIVATE
     )
+    private val customizationUnlockPrefs = application.getSharedPreferences(
+        "anime_universe_customization_unlock_v1",
+        android.content.Context.MODE_PRIVATE
+    )
     private val _franchiseSeasonOverrides = MutableStateFlow<Map<Int, com.example.model.FranchiseSeasonOverrideMode>>(
         loadSavedFranchiseOverrides()
     )
@@ -612,29 +616,9 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
         _trendingAnime.value = _trendingAnime.value.map(::clearFlags)
     }
 
-    private suspend fun migrateGuestVaultToAccountIfNeeded(session: AuthSession) {
-        val guestId = ownerVaultStore.getOrCreateGuestId()
-        val guestKey = OwnerVaultStore.guestKey(guestId)
-        val guestSnapshot = ownerVaultStore.loadOwnerVault(guestKey)
-        if (guestSnapshot.items.isEmpty()) {
-            ownerVaultStore.setGuestModeActive(false)
-            return
-        }
-        val currentAccountItems = repository.getTrackedAnimeSnapshot()
-        val toMigrate = OwnerVaultStore.computeNonDuplicatingMigrationItems(currentAccountItems, guestSnapshot.items)
-        if (toMigrate.isNotEmpty()) {
-            toMigrate.forEach { dirtyPendingSyncIds.add(it.id) }
-            repository.syncCloudWatchlistEntries(toMigrate, replaceMissingFromCloud = false)
-            toMigrate.forEach { item ->
-                supabaseDb.upsertUserAnimeEntry(session, item).onSuccess {
-                    dirtyPendingSyncIds.remove(item.id)
-                }
-            }
-            persistCurrentOwnerVaultSnapshot()
-        }
-        ownerVaultStore.deleteOwnerVault(guestKey)
+    private suspend fun migrateGuestVaultToAccountIfNeeded(@Suppress("UNUSED_PARAMETER") session: AuthSession) {
+        // Never automatically migrate guest session items into an authenticated user's account
         ownerVaultStore.setGuestModeActive(false)
-        ownerVaultStore.rotateGuestId()
     }
 
     private fun restoreSessionAndInitialData() {
@@ -686,6 +670,7 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
                                 _onboardingStage.value = OnboardingStage.NONE
                                 if (loaded != null) {
                                     _userProfile.value = loaded
+                                    checkAndNotifyCustomizationUnlock(loaded.id, loaded.xp)
                                 }
                                 loadAuthenticatedWorkspace(activeSession)
                             }
@@ -1887,6 +1872,7 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
             if (_authSession.value?.userId != capturedUserId) return@launch
             if (loaded != null) {
                 _userProfile.value = loaded
+                checkAndNotifyCustomizationUnlock(loaded.id, loaded.xp)
                 supabaseAuth.cacheProfileSnapshot(loaded.username, loaded.avatarKey)
                 _needsInviteRedemption.value = false
                 supabaseDb.fetchPrivacySettings(session).onSuccess {
@@ -2627,49 +2613,9 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
         persistCurrentOwnerVaultSnapshot()
         val session = _authSession.value ?: return
         dirtyPendingSyncIds.add(entity.id)
+        // Personal library entries save strictly to public.user_anime and never auto-publish to Community
         supabaseDb.upsertUserAnimeEntry(session, entity).onSuccess {
             dirtyPendingSyncIds.remove(entity.id)
-            val profile = _userProfile.value
-            if (profile != null && profile.memberStatus == MemberStatus.ACTIVE) {
-                val trimmedNote = entity.userNotes?.trim().orEmpty()
-                val rating10 = entity.userScore?.takeIf { it > 0 }?.let { it / 10.0 }
-                if (entity.hasActiveUserState && (trimmedNote.isNotBlank() || rating10 != null)) {
-                    val existing = _communityReviews.value.firstOrNull {
-                        it.animeId == entity.id && it.userId == session.userId
-                    }
-                    val entityGenres = entity.genres.split(",").map { it.trim() }.filter { it.isNotBlank() }
-                    val optimisticReview = CommunityReview(
-                        id = existing?.id ?: "${session.userId}-${entity.id}",
-                        userId = session.userId,
-                        username = profile.username,
-                        avatarKey = profile.avatarKey,
-                        avatarUrl = profile.avatarUrl,
-                        animeId = entity.id,
-                        animeTitle = entity.displayTitle,
-                        animeCoverImage = entity.coverImage,
-                        rating = rating10,
-                        reviewNotes = trimmedNote,
-                        status = entity.watchStatusEnum,
-                        episodeProgress = entity.watchedEpisodeCount,
-                        totalEpisodes = entity.totalEpisodes,
-                        updatedAt = Instant.now().toString(),
-                        likesCount = existing?.likesCount ?: 0,
-                        likedByMe = existing?.likedByMe ?: false,
-                        genres = entityGenres,
-                        isAdult = entity.isAdult || com.example.model.isHentaiOrAdultGenres(entityGenres)
-                    )
-                    val updatedCommunity = listOf(optimisticReview) + _communityReviews.value.filterNot {
-                        it.animeId == entity.id && it.userId == session.userId
-                    }
-                    _communityReviews.value = sortReviews(updatedCommunity, _reviewSortOption.value)
-                    if (_selectedAnimeId.value == entity.id) {
-                        _animeReviews.value = listOf(optimisticReview) + _animeReviews.value.filterNot {
-                            it.userId == session.userId
-                        }
-                    }
-                }
-                refreshCommunityData()
-            }
         }
     }
 
@@ -2719,7 +2665,7 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
                         explicitInHome = existing.inHome
                     )
                     if (updated != null) {
-                        persistCurrentOwnerVaultSnapshot()
+                        syncSingleEntryToCloud(updated)
                     }
                 }
 
@@ -3105,10 +3051,12 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
             _isProfileSaving.value = true
             _profileError.value = null
             supabaseDb.equipAvatarFrame(session, current.avatarKey, cleanFrame).onSuccess { (resolvedKey, serverXp) ->
+                val nextXp = serverXp ?: effectiveXp
                 _userProfile.value = current.copy(
                     avatarKey = resolvedKey,
-                    xp = serverXp ?: effectiveXp
+                    xp = nextXp
                 )
+                checkAndNotifyCustomizationUnlock(current.id, nextXp)
                 supabaseAuth.cacheProfileSnapshot(current.username, resolvedKey)
                 syncOwnAvatarAcrossCollections(current.id, current.username, resolvedKey, current.avatarUrl)
                 refreshCommunityData()
@@ -3119,6 +3067,61 @@ class AnimeViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.onFailure { err ->
                 _userMessage.value = ErrorSanitizer.sanitize(err, "Unable to update avatar frame.")
+            }
+            _isProfileSaving.value = false
+        }
+    }
+
+    fun checkAndNotifyCustomizationUnlock(userId: String?, xp: Int) {
+        val uid = userId?.trim().orEmpty()
+        if (uid.isEmpty() || xp < com.example.model.CUSTOMIZATION_UNLOCK_XP) return
+        val key = "unlocked_50xp_$uid"
+        if (!customizationUnlockPrefs.getBoolean(key, false)) {
+            customizationUnlockPrefs.edit().putBoolean(key, true).apply()
+            _userMessage.value =
+                "50 XP Milestone Reached! All Avatar Frames & Comment Decorations are now permanently unlocked!"
+        }
+    }
+
+    fun equipCommentDecoration(decorationId: String?, userXp: Int) {
+        val session = _authSession.value
+        val current = _userProfile.value
+        val cleanDec = com.example.model.BuiltInCommentDecoration.normalizeId(decorationId)
+        val effectiveXp = maxOf(current?.xp ?: 0, userXp)
+        if (decorationId != null && decorationId.isNotBlank() && cleanDec == null) {
+            _userMessage.value = "Invalid comment decoration selected."
+            return
+        }
+        if (cleanDec != null && effectiveXp < com.example.model.CUSTOMIZATION_UNLOCK_XP) {
+            val remaining = (com.example.model.CUSTOMIZATION_UNLOCK_XP - effectiveXp).coerceAtLeast(1)
+            _userMessage.value =
+                "Requires ${com.example.model.CUSTOMIZATION_UNLOCK_XP} XP to unlock Comment Decorations ($effectiveXp/${com.example.model.CUSTOMIZATION_UNLOCK_XP} XP • $remaining XP left)."
+            return
+        }
+        if (current == null || session == null) {
+            _userMessage.value = "Sign in to equip and share Comment Decorations with all users."
+            return
+        }
+        if (current.commentDecorationId == cleanDec) return
+        val chosenDec = com.example.model.BuiltInCommentDecoration.fromId(cleanDec)
+        viewModelScope.launch {
+            _isProfileSaving.value = true
+            _profileError.value = null
+            supabaseDb.equipCommentDecoration(session, cleanDec).onSuccess { (resolvedDec, serverXp) ->
+                val nextXp = serverXp ?: effectiveXp
+                _userProfile.value = current.copy(
+                    commentDecorationId = resolvedDec,
+                    xp = nextXp
+                )
+                checkAndNotifyCustomizationUnlock(current.id, nextXp)
+                refreshCommunityData()
+                _userMessage.value = if (chosenDec != null) {
+                    "Equipped ${chosenDec.displayName} comment decoration!"
+                } else {
+                    "Comment decoration removed."
+                }
+            }.onFailure { err ->
+                _userMessage.value = ErrorSanitizer.sanitize(err, "Unable to update comment decoration.")
             }
             _isProfileSaving.value = false
         }

@@ -67,7 +67,8 @@ const BUILT_IN_AVATARS = [
   { key: 'avatar_9', name: 'Solar Halo', img: '/assets/avatar_9.png', c1: '#FBBF24', c2: '#64748B' }
 ];
 
-const AVATAR_FRAME_UNLOCK_XP = 50;
+const CUSTOMIZATION_UNLOCK_XP = 50;
+const AVATAR_FRAME_UNLOCK_XP = CUSTOMIZATION_UNLOCK_XP;
 
 const BUILT_IN_AVATAR_FRAMES = [
   { key: 'frame_1', name: 'Moonlit Deer', img: '/assets/frames/frame_1.png', accent: '#7DD3FC' },
@@ -79,7 +80,29 @@ const BUILT_IN_AVATAR_FRAMES = [
   { key: 'frame_7', name: 'Spectral Lantern', img: '/assets/frames/frame_7.png', accent: '#60A5FA' },
   { key: 'frame_8', name: 'Crimson Eclipse', img: '/assets/frames/frame_8.png', accent: '#EF4444' },
   { key: 'frame_9', name: 'Astral Cube', img: '/assets/frames/frame_9.png', accent: '#818CF8' },
-  { key: 'frame_10', name: 'Lunar Seraph', img: '/assets/frames/frame_10.png', accent: '#BAE6FD' }
+  { key: 'frame_10', name: 'Lunar Seraph', img: '/assets/frames/frame_10.png', accent: '#BAE6FD' },
+  { key: 'frame_11', name: 'Sandrone Clockwork', img: '/assets/frames/frame_11.png', accent: '#F59E0B' },
+  { key: 'frame_12', name: 'Zibai Celestial', img: '/assets/frames/frame_12.png', accent: '#FDE68A' },
+  { key: 'frame_13', name: 'Solar Grimoire', img: '/assets/frames/frame_13.png', accent: '#FBBF24' },
+  { key: 'frame_14', name: 'Astral Orbit', img: '/assets/frames/frame_14.png', accent: '#60A5FA' },
+  { key: 'frame_15', name: 'Crimson Compass', img: '/assets/frames/frame_15.png', accent: '#F43F5E' }
+];
+
+const BUILT_IN_COMMENT_DECORATIONS = [
+  { id: 'dec_arlecchino', name: 'Arlecchino', subtitle: 'Crimson Hearth Flame', img: '/assets/decorations/dec_arlecchino.png', accent: '#EF4444' },
+  { id: 'dec_furina', name: 'Furina', subtitle: 'Hydro Encore Ribbon', img: '/assets/decorations/dec_furina.png', accent: '#38BDF8' },
+  { id: 'dec_flins', name: 'Flins', subtitle: 'Spectral Lantern Drift', img: '/assets/decorations/dec_flins.png', accent: '#60A5FA' },
+  { id: 'dec_linnea', name: 'Linnea', subtitle: 'Golden Crystal Trail', img: '/assets/decorations/dec_linnea.png', accent: '#F59E0B' },
+  { id: 'dec_citlali', name: 'Citlali', subtitle: 'Frost Starlight Drift', img: '/assets/decorations/dec_citlali.png', accent: '#C084FC' },
+  { id: 'dec_lauma', name: 'Lauma Spirit', subtitle: 'Lunar Antler Grove', img: '/assets/decorations/dec_lauma.png', accent: '#34D399' },
+  { id: 'dec_turbo_spark', name: 'Turbo Spark', subtitle: 'Volt Graffiti Burst', img: '/assets/decorations/dec_turbo_spark.png', accent: '#FACC15' },
+  { id: 'dec_tighnari', name: 'Tighnari', subtitle: 'Verdant Arrow Bloom', img: '/assets/decorations/dec_tighnari.png', accent: '#4ADE80' },
+  { id: 'dec_aino', name: 'Aino Mecha', subtitle: 'Bubble Workshop Pop', img: '/assets/decorations/dec_aino.png', accent: '#F472B6' },
+  { id: 'dec_boothill', name: 'Boothill', subtitle: 'Outlaw Starfire Shot', img: '/assets/decorations/dec_boothill.png', accent: '#FB7185' },
+  { id: 'dec_astral_orbit', name: 'Astral Orbit', subtitle: 'Celestial Ring Banner', img: '/assets/decorations/dec_astral_orbit.png', accent: '#818CF8' },
+  { id: 'dec_solar_grimoire', name: 'Solar Grimoire', subtitle: 'Sunlit Tome Crest', img: '/assets/decorations/dec_solar_grimoire.png', accent: '#FBBF24' },
+  { id: 'dec_clockwork_crest', name: 'Clockwork Crest', subtitle: 'Gilded Gear Emblem', img: '/assets/decorations/dec_clockwork_crest.png', accent: '#D97706' },
+  { id: 'dec_crimson_compass', name: 'Crimson Compass', subtitle: 'Rose Starlight Seal', img: '/assets/decorations/dec_crimson_compass.png', accent: '#E11D48' }
 ];
 
 const SANDRONE_IMAGE_SRC = '/assets/sandrone/sandrone.png';
@@ -885,6 +908,8 @@ function readScopedProfile(sessionObj, isGuest, guestId) {
       userId: null,
       username: defaultUsername,
       avatarKey: 'avatar_1',
+      commentDecorationId: null,
+      xp: 0,
       bio: '',
       memberStatus: isGuest ? 'guest' : 'active',
       isAdmin: false
@@ -896,6 +921,7 @@ function readScopedProfile(sessionObj, isGuest, guestId) {
       userId: sessionObj ? sessionObj.userId : guestId,
       username: parsed.username || defaultUsername,
       avatarKey: parsed.avatarKey || 'avatar_1',
+      commentDecorationId: normalizeCommentDecorationId(parsed.commentDecorationId || parsed.comment_decoration_id),
       xp: Number(parsed.xp || 0),
       bio: parsed.bio || '',
       memberStatus: parsed.memberStatus || (isGuest ? 'guest' : 'active'),
@@ -906,6 +932,8 @@ function readScopedProfile(sessionObj, isGuest, guestId) {
       userId: sessionObj ? sessionObj.userId : guestId,
       username: defaultUsername,
       avatarKey: 'avatar_1',
+      commentDecorationId: null,
+      xp: 0,
       bio: '',
       memberStatus: isGuest ? 'guest' : 'active',
       isAdmin: false
@@ -958,6 +986,8 @@ const state = {
   profile: readScopedProfile(initialSession, initialGuestMode, initialGuestId),
   showAvatarModal: false,
   showAvatarFramesModal: false,
+  showCommentDecorationsModal: false,
+  commentDecorationPreviewId: null,
   showProfileEditModal: false,
 
   // Home Schedule State (Strictly independent from Library & Community)
@@ -1480,10 +1510,18 @@ function saveHomeTrackingIds() {
 }
 
 function clearActiveUserMemoryState() {
+  clearDetailRatingAutoSave();
+  clearCommQuickRateAutoSave();
+  detailUserTouchedRating = false;
+  detailUserTouchedNote = false;
+  pendingGuestMigrationItems = [];
+  pendingGuestMigrationGuestId = null;
   state.vault = [];
   state.collections = [];
   state.homeTrackingIds = new Set();
   state.homeTrackingHydrated = false;
+  state.communityReviews = [];
+  state.communityQuickRate = null;
   state.profile = {
     userId: null,
     username: 'Member',
@@ -1555,14 +1593,12 @@ let pendingGuestMigrationGuestId = null;
 
 function saveSession(session) {
   if (session && session.userId) {
-    // Capture any active guest session items for safe non-duplicating migration
-    const activeGuestId = state.guestId || localStorage.getItem('anime_universe_guest_id');
-    if (activeGuestId) {
-      const guestItems = readScopedArray('vault', null, true, activeGuestId);
-      if (guestItems.length > 0) {
-        pendingGuestMigrationItems = guestItems.map((it) => ({ ...it }));
-        pendingGuestMigrationGuestId = activeGuestId;
-      }
+    const prevUserId = state.session?.userId || null;
+    // Never automatically migrate guest session items into an authenticated user's account
+    pendingGuestMigrationItems = [];
+    pendingGuestMigrationGuestId = null;
+    if (prevUserId && prevUserId !== session.userId) {
+      clearActiveUserMemoryState();
     }
     state.session = session;
     localStorage.setItem('anime_universe_session', JSON.stringify(session));
@@ -1651,10 +1687,23 @@ function extractAvatarFrameKey(rawKey, rawUrl = '', rawFrame = '') {
     .filter((v) => v && v !== 'null');
   for (const c of candidates) {
     const lower = c.toLowerCase();
-    const m = lower.match(/(?:^|\||:)frame[_-]?(10|[1-9])(?:\b|$)/);
+    const m = lower.match(/(?:^|\||:)frame[_-]?(1[0-5]|[1-9])(?:\b|$)/);
     if (m && m[1]) return `frame_${m[1]}`;
   }
   return '';
+}
+
+function normalizeCommentDecorationId(rawId) {
+  const clean = String(rawId || '').trim().toLowerCase();
+  if (!clean || clean === 'null' || clean === 'none') return null;
+  const found = BUILT_IN_COMMENT_DECORATIONS.find((d) => d.id === clean);
+  return found ? found.id : null;
+}
+
+function getCommentDecorationPreset(rawId) {
+  const norm = normalizeCommentDecorationId(rawId);
+  if (!norm) return null;
+  return BUILT_IN_COMMENT_DECORATIONS.find((d) => d.id === norm) || null;
 }
 
 function composeAvatarKey(baseAvatarKey, frameKey = '') {
@@ -1693,6 +1742,100 @@ function getUserXp() {
   }
   const serverXp = Math.max(0, Number(state.profile?.xp || 0));
   return Math.max(serverXp, progressIds.size);
+}
+
+function hasUnlockedCustomizations(xpOverride = null) {
+  const xp = xpOverride !== null ? Number(xpOverride || 0) : getUserXp();
+  return xp >= CUSTOMIZATION_UNLOCK_XP;
+}
+
+function checkAndNotifyCustomizationUnlock(xpOverride = null) {
+  const uid = state.session?.userId;
+  if (!uid) return false;
+  const xp = xpOverride !== null ? Number(xpOverride || 0) : getUserXp();
+  if (xp < CUSTOMIZATION_UNLOCK_XP) return false;
+  const storageKey = `au_50xp_unlock_notified_${uid}`;
+  try {
+    if (localStorage.getItem(storageKey) === '1') return false;
+    localStorage.setItem(storageKey, '1');
+  } catch (_) {
+    return false;
+  }
+  showToast(
+    `50 XP Unlocked! All ${BUILT_IN_AVATAR_FRAMES.length} Avatar Frames & ${BUILT_IN_COMMENT_DECORATIONS.length} Comment Decorations are permanently unlocked!`
+  );
+  return true;
+}
+
+// Reusable HoYoLAB-style Comment Decoration renderer with automatic viewer-based mirroring.
+// Author viewing own message (authorUserId === viewerUserId): original artwork on RIGHT (scaleX(1)).
+// Another user viewing message (authorUserId !== viewerUserId): horizontally mirrored artwork on LEFT (scaleX(-1)).
+// NEVER flips text, username, avatar, timestamps, or interactive controls.
+function resolveCommentDecorationOrientation(authorUserId, viewerUserId) {
+  const aId = String(authorUserId || '').trim();
+  const vId = String(viewerUserId || '').trim();
+  const isAuthorViewing = Boolean(aId && vId && aId === vId);
+  return {
+    isAuthorViewing,
+    side: isAuthorViewing ? 'right' : 'left',
+    mirrored: !isAuthorViewing
+  };
+}
+
+function renderCommentDecorationBubbleHtml({
+  authorUserId,
+  viewerUserId,
+  decorationId,
+  innerHtml,
+  bubbleClasses = '',
+  stageClasses = ''
+}) {
+  const dec = getCommentDecorationPreset(decorationId);
+  if (!dec) {
+    return `<div class="c-bubble ${bubbleClasses}">${innerHtml}</div>`;
+  }
+  const orient = resolveCommentDecorationOrientation(authorUserId, viewerUserId);
+  const sideClass = orient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left';
+  const imgClass = orient.mirrored ? 'c-dec-artwork-img is-mirrored' : 'c-dec-artwork-img';
+  return `
+    <div class="c-dec-stage ${sideClass} ${stageClasses}" style="--dec-accent:${dec.accent};" data-comment-dec="${escapeHtml(dec.id)}" data-dec-mirrored="${orient.mirrored ? '1' : '0'}">
+      <div class="c-dec-artwork-layer" aria-hidden="true">
+        <img
+          class="${imgClass}"
+          src="${dec.img}"
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onerror="this.style.display='none'"
+        />
+      </div>
+      <div class="c-bubble has-comment-dec ${sideClass} ${bubbleClasses}">${innerHtml}</div>
+    </div>
+  `;
+}
+
+function renderCompactReplyQuoteHtml(replyTo, viewerUserId, standalone = false) {
+  if (!replyTo || (!replyTo.previewText && !replyTo.stickerCode)) return '';
+  const dec = getCommentDecorationPreset(replyTo.decorationId);
+  const orient = dec ? resolveCommentDecorationOrientation(replyTo.authorUserId, viewerUserId) : null;
+  const decBadgeHtml = dec
+    ? `<span class="c-quote-dec-strip ${orient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left'}" aria-hidden="true" data-reply-dec-mirrored="${orient.mirrored ? '1' : '0'}">
+         <img class="c-quote-dec-img ${orient.mirrored ? 'is-mirrored' : ''}" src="${dec.img}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" />
+       </span>`
+    : '';
+  return `<button
+       type="button"
+       class="c-quote-preview ${standalone ? 'standalone-quote' : ''} ${dec ? 'has-quote-dec' : ''}"
+       ${dec ? `style="--dec-accent:${dec.accent};"` : ''}
+       data-jump-comment="${escapeHtml(replyTo.messageId || '')}"
+       title="Jump to quoted message"
+     >
+       ${decBadgeHtml}
+       <span class="c-quote-content-col">
+         <span class="c-quote-author">@${escapeHtml(replyTo.senderName || 'Member')}</span>
+         <span class="c-quote-text">${renderQuotedPreviewContentHtml(replyTo.previewText, replyTo.stickerCode)}</span>
+       </span>
+     </button>`;
 }
 
 function getAvatarPreset(avatarKey, avatarUrl = '') {
@@ -2581,27 +2724,9 @@ async function loadCloudData(silent = false) {
       saveLocalVault();
     }
 
-    // Safe non-duplicating migration if the user had tracked items in a Guest session prior to logging in
-    if (pendingGuestMigrationItems.length > 0) {
-      const itemsToMigrate = [...pendingGuestMigrationItems];
-      const oldGuestId = pendingGuestMigrationGuestId;
-      pendingGuestMigrationItems = [];
-      pendingGuestMigrationGuestId = null;
-      const existingIds = new Set(state.vault.map((v) => v.animeId));
-      for (const gItem of itemsToMigrate) {
-        if (!existingIds.has(gItem.animeId)) {
-          existingIds.add(gItem.animeId);
-          await saveVaultEntry({ ...gItem, ownerId: activeUserId }, { addToHome: Boolean(gItem.inHome) });
-        }
-      }
-      if (oldGuestId) {
-        localStorage.removeItem(`anime_universe_vault_guest_${oldGuestId}`);
-        localStorage.removeItem(`anime_universe_home_ids_guest_${oldGuestId}`);
-        localStorage.removeItem(`anime_universe_collections_guest_${oldGuestId}`);
-        localStorage.removeItem(`anime_universe_profile_guest_${oldGuestId}`);
-      }
-      state.guestId = rotateGuestId();
-    }
+    // Never automatically migrate guest session items into an authenticated user's account
+    pendingGuestMigrationItems = [];
+    pendingGuestMigrationGuestId = null;
 
     if (Array.isArray(colRows)) {
       state.collections = colRows
@@ -2627,12 +2752,14 @@ async function loadCloudData(silent = false) {
         userId: activeUserId,
         username: isPlaceholderOrEmailName(loadedName) ? 'Member' : loadedName,
         avatarKey: normalizeAvatarCompositeKey(p.avatar_key, p.avatar_url, p.avatar_frame),
+        commentDecorationId: normalizeCommentDecorationId(p.comment_decoration_id),
         xp: Math.max(0, Number(p.xp || 0)),
         bio: p.bio || '',
         memberStatus: cmStatus || p.member_status || 'active',
         isAdmin: Boolean(p.is_admin)
       };
       saveProfileCache();
+      checkAndNotifyCustomizationUnlock(getUserXp());
       if (needsProfileSetup && state.session) {
         if (state.session.onboardingCompleted !== false) {
           saveSession({ ...state.session, onboardingCompleted: false, username: '' });
@@ -2660,6 +2787,7 @@ async function loadCloudData(silent = false) {
       Boolean(state.quickEditAnime) ||
       Boolean(state.showAvatarModal) ||
       Boolean(state.showAvatarFramesModal) ||
+      Boolean(state.showCommentDecorationsModal) ||
       Boolean(state.confirmRemoveHomeAnime) ||
       Boolean(state.tab === 'detail') ||
       hasUnsavedDetailDraft ||
@@ -2733,18 +2861,14 @@ function updateCommunityRedDotsInPlace() {
   });
 }
 
-// Fetch Community Reviews — Independent of Home membership; merges community_notes + user_anime
+// Fetch Community Reviews — Exclusively from explicit public.community_notes (never mixes personal library user_anime)
 async function loadCommunityReviews() {
   try {
-    const feedSelect =
-      'id,user_id,anime_id,status,episode_progress,personal_rating,review_notes,updated_at,' +
-      'anime(anilist_id,title_english,title_romaji,cover_image,episodes,genres)';
     const notesSelect =
       'id,user_id,anime_id,rating,note_text,updated_at,' +
       'anime(anilist_id,title_english,title_romaji,cover_image,episodes,genres)';
-    const [noteRows, normRows, memberRows] = await Promise.all([
+    const [noteRows, memberRows] = await Promise.all([
       supabaseRequest(`/rest/v1/community_notes?select=${notesSelect}&order=updated_at.desc&limit=150`).catch(() => []),
-      supabaseRequest(`/rest/v1/user_anime?select=${feedSelect}&order=updated_at.desc&limit=150`).catch(() => []),
       supabaseRequest('/rest/v1/community_members?select=user_id,status').catch(() => [])
     ]);
 
@@ -2758,17 +2882,19 @@ async function loadCommunityReviews() {
       });
     }
 
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const combinedRaw = [];
     if (Array.isArray(noteRows)) {
       noteRows.forEach((n) => {
-        if (!n || !n.user_id || excludedUsers.has(n.user_id)) return;
+        if (!n || !n.user_id || !uuidPattern.test(String(n.user_id || '').trim())) return;
+        if (excludedUsers.has(n.user_id)) return;
         const hasRating = n.rating !== null && n.rating !== undefined && Number(n.rating) > 0;
         const hasNote = String(n.note_text || '').trim().length > 0;
         if (!hasRating && !hasNote) return;
         combinedRaw.push({
           id: n.id,
           source: 'community_notes',
-          user_id: n.user_id,
+          user_id: String(n.user_id).trim(),
           anime_id: Number(n.anime_id),
           anime: n.anime || {},
           rating: hasRating ? Number(n.rating) : null,
@@ -2778,31 +2904,8 @@ async function loadCommunityReviews() {
       });
     }
 
-    if (Array.isArray(normRows)) {
-      normRows.forEach((r) => {
-        if (!r || !r.user_id || excludedUsers.has(r.user_id)) return;
-        const hasRating = r.personal_rating !== null && r.personal_rating !== undefined && Number(r.personal_rating) > 0;
-        const hasNote = String(r.review_notes || '').trim().length > 0;
-        if (!hasRating && !hasNote) return;
-        combinedRaw.push({
-          id: r.id,
-          source: 'user_anime',
-          user_id: r.user_id,
-          anime_id: Number(r.anime_id),
-          anime: r.anime || {},
-          rating: hasRating ? Number(r.personal_rating) : null,
-          review_notes: String(r.review_notes || '').trim(),
-          updated_at: r.updated_at || new Date().toISOString()
-        });
-      });
-    }
-
-    // Deduplicate per (user_id, anime_id) keeping the most recently updated entry (preferring community_notes on tie)
-    combinedRaw.sort((a, b) => {
-      const cmp = String(b.updated_at || '').localeCompare(String(a.updated_at || ''));
-      if (cmp !== 0) return cmp;
-      return a.source === 'community_notes' ? -1 : 1;
-    });
+    // Deduplicate per (user_id, anime_id) keeping the most recently updated entry
+    combinedRaw.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
     const dedupMap = new Map();
     combinedRaw.forEach((row) => {
       const key = `${row.user_id}_${row.anime_id}`;
@@ -2812,17 +2915,12 @@ async function loadCommunityReviews() {
     });
     const valid = Array.from(dedupMap.values());
 
-    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const userIds = Array.from(new Set(valid.map((r) => String(r.user_id || '').trim()).filter((id) => uuidPattern.test(id))));
-    const noteIds = valid.filter((r) => r.source === 'community_notes').map((r) => String(r.id || '').trim()).filter((id) => uuidPattern.test(id));
-    const reviewIds = valid.filter((r) => r.source === 'user_anime').map((r) => String(r.id || '').trim()).filter((id) => uuidPattern.test(id));
+    const noteIds = valid.map((r) => String(r.id || '').trim()).filter((id) => uuidPattern.test(id));
 
-    const [profRows, reviewLikeRows, noteLikeRows] = await Promise.all([
+    const [profRows, noteLikeRows] = await Promise.all([
       userIds.length > 0
         ? supabaseRequest(`/rest/v1/profiles?id=in.(${userIds.join(',')})&select=*`).catch(() => [])
-        : Promise.resolve([]),
-      reviewIds.length > 0
-        ? supabaseRequest(`/rest/v1/review_likes?review_id=in.(${reviewIds.join(',')})&select=review_id,user_id`).catch(() => [])
         : Promise.resolve([]),
       noteIds.length > 0
         ? supabaseRequest(`/rest/v1/community_note_likes?note_id=in.(${noteIds.join(',')})&select=note_id,user_id`).catch(() => [])
@@ -2833,15 +2931,18 @@ async function loadCommunityReviews() {
     if (Array.isArray(profRows)) {
       profRows.forEach((p) => {
         const resolvedComposite = normalizeAvatarCompositeKey(p.avatar_key, p.avatar_url, p.avatar_frame);
+        const resolvedDec = normalizeCommentDecorationId(p.comment_decoration_id);
         profMap[p.id] = {
           username: p.username || 'Member',
-          avatar_key: resolvedComposite
+          avatar_key: resolvedComposite,
+          comment_decoration_id: resolvedDec
         };
         if (typeof DiscussionRealtimeManager !== 'undefined' && p.id) {
           DiscussionRealtimeManager.profileCache.set(p.id, {
             username: p.username || 'Member',
             avatar_key: resolvedComposite,
-            avatar_url: p.avatar_url || null
+            avatar_url: p.avatar_url || null,
+            comment_decoration_id: resolvedDec
           });
         }
       });
@@ -2849,15 +2950,6 @@ async function loadCommunityReviews() {
 
     const likesCountMap = {};
     const likedByMeSet = new Set();
-    if (Array.isArray(reviewLikeRows)) {
-      reviewLikeRows.forEach((l) => {
-        if (!l.review_id) return;
-        likesCountMap[l.review_id] = (likesCountMap[l.review_id] || 0) + 1;
-        if (state.session && l.user_id === state.session.userId) {
-          likedByMeSet.add(l.review_id);
-        }
-      });
-    }
     if (Array.isArray(noteLikeRows)) {
       noteLikeRows.forEach((l) => {
         if (!l.note_id) return;
@@ -2872,7 +2964,8 @@ async function loadCommunityReviews() {
       const anime = r.anime || {};
       const prof = profMap[r.user_id] || {
         username: r.user_id === state.session?.userId ? state.profile.username : 'Member',
-        avatar_key: r.user_id === state.session?.userId ? state.profile.avatarKey : 'avatar_1'
+        avatar_key: r.user_id === state.session?.userId ? state.profile.avatarKey : 'avatar_1',
+        comment_decoration_id: null
       };
       const animeGenres = Array.isArray(anime.genres) ? anime.genres : [];
       return {
@@ -2881,6 +2974,7 @@ async function loadCommunityReviews() {
         user_id: r.user_id,
         username: prof.username,
         avatar_key: prof.avatar_key,
+        comment_decoration_id: normalizeCommentDecorationId(r.comment_decoration_id),
         anime_id: Number(r.anime_id),
         anime_title:
           (anime.title_english && anime.title_english !== 'null' ? anime.title_english : '') ||
@@ -2896,38 +2990,6 @@ async function loadCommunityReviews() {
         liked_by_me: likedByMeSet.has(r.id)
       };
     });
-
-    // Ensure active signed-in member's own local Library notes/ratings are immediately present
-    if (state.session && state.profile.memberStatus !== 'left' && state.profile.memberStatus !== 'removed') {
-      state.vault.forEach((v) => {
-        const hasRating = v.rating10 !== null && Number(v.rating10) > 0;
-        const hasNote = String(v.reviewNotes || '').trim().length > 0;
-        if (!hasRating && !hasNote) return;
-        const alreadyIdx = mapped.findIndex(
-          (m) => m.user_id === state.session.userId && Number(m.anime_id) === Number(v.animeId)
-        );
-        if (alreadyIdx === -1) {
-          const vGenres = Array.isArray(v.genres) ? v.genres : [];
-          mapped.unshift({
-            id: `local_${state.session.userId}_${v.animeId}`,
-            source: 'user_anime',
-            user_id: state.session.userId,
-            username: state.profile.username || 'Member',
-            avatar_key: state.profile.avatarKey || 'avatar_1',
-            anime_id: Number(v.animeId),
-            anime_title: v.titleEnglish || v.title || 'Anime',
-            anime_cover_image: v.coverImage || '',
-            genres: vGenres,
-            is_adult: isHentaiOrAdultAnime(vGenres, Boolean(v.isAdult)),
-            rating: hasRating ? Number(v.rating10) : null,
-            review_notes: String(v.reviewNotes || '').trim(),
-            updated_at: new Date().toISOString(),
-            likes_count: 0,
-            liked_by_me: false
-          });
-        }
-      });
-    }
 
     state.communityReviews = mapped;
   } catch (_) {}
@@ -7274,6 +7336,7 @@ async function commitWebContinuousEpisodeProgress(seasonEntry, targetContinuousE
 
     if (!existing) {
       const cachedNode = anilistSeasonNodeCache.get(Number(seg.id));
+      const isRootAnime = Number(seg.id) === Number(a.animeId);
       const segEntry = {
         ...a,
         animeId: Number(seg.id),
@@ -7286,9 +7349,13 @@ async function commitWebContinuousEpisodeProgress(seasonEntry, targetContinuousE
         seasonYear: seg.seasonYear || a.seasonYear,
         watchedEpisodes: localEp,
         status: segMax && localEp >= segMax && String(seg.status || '').toUpperCase() === 'FINISHED' ? 'completed' : 'watching',
+        rating10: isRootAnime ? (a.rating10 ?? null) : null,
+        reviewNotes: isRootAnime ? (a.reviewNotes || '') : '',
+        isFavorite: isRootAnime ? Boolean(a.isFavorite) : false,
+        isPinned: isRootAnime ? Boolean(a.isPinned) : false,
         inWatchlist: true
       };
-      await saveVaultEntry(segEntry, { addToHome: Number(seg.id) === Number(a.animeId) });
+      await saveVaultEntry(segEntry, { addToHome: isRootAnime });
       existing = state.vault.find((v) => Number(v.animeId) === Number(seg.id));
     }
     if (existing && Number(existing.watchedEpisodes || 0) !== localEp) {
@@ -7552,8 +7619,10 @@ async function ensureCatalogAnimeSynced(item) {
   syncedCatalogHashes.set(item.animeId, catalogKey);
 }
 
-// Save Library Entry to Supabase — NEVER implicitly adds to Home unless opts.addToHome === true
+// Save Library Entry to Supabase — NEVER implicitly adds to Home unless opts.addToHome === true, and NEVER auto-publishes to Community
 async function saveVaultEntry(item, opts = {}) {
+  if (!item || !item.animeId) return;
+  if (state.session && item.ownerId && item.ownerId !== state.session.userId) return;
   const animeId = Number(item.animeId);
   const existing = state.vault.find((v) => Number(v.animeId) === animeId);
   let nextStatus = item.status || existing?.status || 'watching';
@@ -7584,9 +7653,11 @@ async function saveVaultEntry(item, opts = {}) {
   }
   saveHomeTrackingIds();
 
+  const resolvedOwnerId = state.session?.userId || (state.isGuestMode ? state.guestId : null);
   const cleanItem = {
     ...(existing || {}),
     ...item,
+    ownerId: resolvedOwnerId,
     animeId,
     status: nextStatus,
     watchedEpisodes: watchedEp,
@@ -7602,7 +7673,7 @@ async function saveVaultEntry(item, opts = {}) {
   }
   saveLocalVault();
 
-  if (!state.session) return;
+  if (!state.session || !state.session.userId) return;
   try {
     await ensureCatalogAnimeSynced(cleanItem);
 
@@ -7627,21 +7698,13 @@ async function saveVaultEntry(item, opts = {}) {
     } else if (!nextInHome && (opts.removeFromHome === true || shouldRemoveFromHome(nextStatus, mediaStatus, totalEp, watchedEp))) {
       await syncRemoveFromHomeCloud(animeId);
     }
-
-    const hasRating = cleanItem.rating10 !== null && Number(cleanItem.rating10) > 0;
-    const hasNote = String(cleanItem.reviewNotes || '').trim().length > 0;
-    if ((hasRating || hasNote) && state.profile.memberStatus !== 'left' && state.profile.memberStatus !== 'removed') {
-      await syncCommunityNoteCloud(animeId, hasRating ? Number(cleanItem.rating10) : null, String(cleanItem.reviewNotes || '').trim());
-    }
-
-    await loadCommunityReviews();
   } catch (err) {
     if (opts.throwOnError) throw err;
   }
 }
 
 async function syncAddToHomeCloud(animeId, airingDay = null) {
-  if (!state.session) return;
+  if (!state.session || !state.session.userId) return;
   try {
     await supabaseRequest('/rest/v1/rpc/add_to_home', 'POST', {
       p_anime_id: Number(animeId),
@@ -7662,7 +7725,7 @@ async function syncAddToHomeCloud(animeId, airingDay = null) {
 }
 
 async function syncRemoveFromHomeCloud(animeId) {
-  if (!state.session) return;
+  if (!state.session || !state.session.userId) return;
   try {
     await supabaseRequest('/rest/v1/rpc/remove_from_home', 'POST', {
       p_anime_id: Number(animeId)
@@ -7674,30 +7737,23 @@ async function syncRemoveFromHomeCloud(animeId) {
 }
 
 async function syncCommunityNoteCloud(animeId, rating10Val, noteText) {
-  if (!state.session) return;
-  await Promise.all([
-    supabaseRequest(
-      '/rest/v1/community_members?on_conflict=user_id',
-      'POST',
-      { user_id: state.session.userId, role: 'member', status: 'active' },
-      'resolution=merge-duplicates,return=minimal'
-    ).catch(() => {}),
-    supabaseRequest(
-      '/rest/v1/privacy_settings?on_conflict=user_id',
-      'POST',
-      {
-        user_id: state.session.userId,
-        reviews_visibility: 'community',
-        activity_visibility: 'community'
-      },
-      'resolution=merge-duplicates,return=minimal'
-    ).catch(() => {})
-  ]);
+  if (!state.session || !state.session.userId) return;
+  const cleanRating = clampRating10(rating10Val);
+  const cleanNote = String(noteText || '').trim().slice(0, 600);
+  if (cleanRating === null && cleanNote.length === 0) return;
+
+  await supabaseRequest(
+    '/rest/v1/community_members?on_conflict=user_id',
+    'POST',
+    { user_id: state.session.userId, role: 'member', status: 'active' },
+    'resolution=merge-duplicates,return=minimal'
+  ).catch(() => {});
+
   try {
     await supabaseRequest('/rest/v1/rpc/upsert_community_note', 'POST', {
       p_anime_id: Number(animeId),
-      p_rating: clampRating10(rating10Val),
-      p_note_text: String(noteText || '').trim().slice(0, 600)
+      p_rating: cleanRating,
+      p_note_text: cleanNote
     });
   } catch (_) {
     await supabaseRequest(
@@ -7706,8 +7762,8 @@ async function syncCommunityNoteCloud(animeId, rating10Val, noteText) {
       {
         user_id: state.session.userId,
         anime_id: Number(animeId),
-        rating: clampRating10(rating10Val),
-        note_text: String(noteText || '').trim().slice(0, 600)
+        rating: cleanRating,
+        note_text: cleanNote
       },
       'resolution=merge-duplicates,return=minimal'
     ).catch(() => {});
@@ -7745,7 +7801,7 @@ async function removeFromHomeOnly(animeId) {
   await syncRemoveFromHomeCloud(aid);
 }
 
-// Part 1: Post or update a Community note/rating WITHOUT ever adding the anime to Home
+// Part 1: Explicitly post or update a Community note/rating WITHOUT ever adding the anime to Home
 async function submitCommunityCommentNote(animeId, rating10Val, noteText, animeMeta = null, opts = {}) {
   const aid = Number(animeId);
   const cleanNote = String(noteText ?? '').trim();
@@ -7770,18 +7826,15 @@ async function submitCommunityCommentNote(animeId, rating10Val, noteText, animeM
       },
       { addToHome: false, throwOnError: Boolean(opts.throwOnError) }
     );
-    if (!opts.silentToast) showToast('Rating & note saved');
-    if (!silentRender) renderApp();
-    return { ok: true };
   }
 
-  // Anime is NOT in Home or Library: save purely to Community (community_notes) — NEVER adds to Home!
-  const meta = animeMeta || state.detailAnime || state.discover.find((d) => Number(d.animeId) === aid) || { animeId: aid };
+  // Publish explicit rating/review to Community (community_notes) — NEVER adds to Home!
+  const meta = animeMeta || existingVault || state.detailAnime || state.discover.find((d) => Number(d.animeId) === aid) || { animeId: aid };
   const existingCommRev = state.session
     ? state.communityReviews.find((r) => r.user_id === state.session.userId && Number(r.anime_id) === aid)
     : null;
-  const resolvedRating = cleanRating ?? (existingCommRev?.rating ?? null);
-  const resolvedNote = replaceNote ? cleanNote : (cleanNote || existingCommRev?.review_notes || '');
+  const resolvedRating = cleanRating ?? (existingCommRev?.rating ?? existingVault?.rating10 ?? null);
+  const resolvedNote = replaceNote ? cleanNote : (cleanNote || existingCommRev?.review_notes || existingVault?.reviewNotes || '');
 
   if (state.detailAnime && Number(state.detailAnime.animeId) === aid) {
     state.detailAnime = {
@@ -7792,7 +7845,7 @@ async function submitCommunityCommentNote(animeId, rating10Val, noteText, animeM
   }
 
   // Update local community preview immediately
-  if (state.session) {
+  if (state.session && state.session.userId && state.profile.memberStatus !== 'left' && state.profile.memberStatus !== 'removed') {
     const metaGenres = normalizeAnimeGenresWithAdult(meta.genres || [], Boolean(meta.isAdult || meta.is_adult));
     const newEntry = {
       id: existingCommRev?.id || `local_note_${state.session.userId}_${aid}`,
@@ -7833,7 +7886,7 @@ async function submitCommunityCommentNote(animeId, rating10Val, noteText, animeM
       if (opts.throwOnError) throw err;
     }
   }
-  if (!opts.silentToast) showToast('Posted to Community (not added to Home)');
+  if (!opts.silentToast) showToast(existingVault ? 'Rating & note saved' : 'Posted to Community (not added to Home)');
   if (!silentRender) renderApp();
   return { ok: true };
 }
@@ -8442,14 +8495,23 @@ function renderQuotedPreviewContentHtml(previewText, stickerCode = null) {
 function normalizeFlatReplyTo(rawReplyTo, fallbackParentComment = null, fallbackRepliesMap = null) {
   if (rawReplyTo && typeof rawReplyTo === 'object') {
     const mid = String(rawReplyTo.messageId || rawReplyTo.message_id || '').trim();
+    const authorUserId = String(rawReplyTo.authorUserId || rawReplyTo.author_user_id || '').trim() || null;
     const sName = String(rawReplyTo.senderName || rawReplyTo.sender_name || '').trim() || 'Member';
     const pText = String(rawReplyTo.previewText || rawReplyTo.preview_text || '').trim();
+    const decorationId = normalizeCommentDecorationId(rawReplyTo.decorationId || rawReplyTo.decoration_id);
     const sCode =
       String(rawReplyTo.stickerCode || rawReplyTo.sticker_code || '').trim().toLowerCase() ||
       extractFirstStickerCode(pText) ||
       null;
     if (mid || pText || sCode) {
-      return { messageId: mid, senderName: sName, previewText: pText, stickerCode: sCode };
+      return {
+        messageId: mid,
+        authorUserId,
+        senderName: sName,
+        previewText: pText,
+        stickerCode: sCode,
+        decorationId
+      };
     }
   }
   return null;
@@ -8465,6 +8527,7 @@ function flattenDiscussionMessages(rawList) {
     flatMap.set(item.id, {
       ...item,
       content: body,
+      comment_decoration_id: normalizeCommentDecorationId(item.comment_decoration_id || item.commentDecorationId),
       source_type: item.source_type || 'comment',
       replyTo: directReplyTo,
       threads: []
@@ -8491,6 +8554,10 @@ function flattenDiscussionMessages(rawList) {
         const quoteAuthor = refReplyId
           ? refReply?.username || r.quoted_username || 'Member'
           : r.quoted_username || item.username || 'Member';
+        const quoteAuthorId = refReplyId ? refReply?.user_id || null : item.user_id || null;
+        const quoteDecorationId = normalizeCommentDecorationId(
+          refReplyId ? refReply?.comment_decoration_id : item.comment_decoration_id
+        );
         flatMap.set(r.id, {
           id: r.id,
           anime_id: item.anime_id,
@@ -8498,6 +8565,7 @@ function flattenDiscussionMessages(rawList) {
           username: r.username || 'Member',
           avatar_key: r.avatar_key || 'avatar_1',
           avatar_url: r.avatar_url || null,
+          comment_decoration_id: normalizeCommentDecorationId(r.comment_decoration_id),
           content: rBody,
           created_at: r.created_at,
           updated_at: r.updated_at,
@@ -8507,9 +8575,11 @@ function flattenDiscussionMessages(rawList) {
           _rootCommentId: item.id,
           replyTo: {
             messageId: refReplyId || r.quoted_comment_id || item.id,
+            authorUserId: quoteAuthorId,
             senderName: quoteAuthor,
             previewText: String(rawQuotePreview || '').slice(0, 180),
-            stickerCode: extractFirstStickerCode(rawQuotePreview)
+            stickerCode: extractFirstStickerCode(rawQuotePreview),
+            decorationId: quoteDecorationId
           },
           threads: []
         });
@@ -8623,7 +8693,8 @@ const DiscussionRealtimeManager = {
             this.profileCache.set(p.id, {
               username: p.username || 'Member',
               avatar_key: normalizeAvatarCompositeKey(p.avatar_key, p.avatar_url, p.avatar_frame),
-              avatar_url: p.avatar_url || null
+              avatar_url: p.avatar_url || null,
+              comment_decoration_id: normalizeCommentDecorationId(p.comment_decoration_id)
             });
           });
         }
@@ -8648,12 +8719,13 @@ const DiscussionRealtimeManager = {
   },
 
   async resolveSenderProfile(userId) {
-    if (!userId) return { username: 'Member', avatar_key: 'avatar_1', avatar_url: null };
+    if (!userId) return { username: 'Member', avatar_key: 'avatar_1', avatar_url: null, comment_decoration_id: null };
     if (state.session?.userId === userId) {
       const own = {
         username: state.profile?.username || state.session.username || 'Member',
         avatar_key: state.profile?.avatarKey || 'avatar_1',
-        avatar_url: null
+        avatar_url: null,
+        comment_decoration_id: normalizeCommentDecorationId(state.profile?.commentDecorationId)
       };
       this.profileCache.set(userId, own);
       return own;
@@ -8669,13 +8741,14 @@ const DiscussionRealtimeManager = {
         const resolved = {
           username: p.username || 'Member',
           avatar_key: normalizeAvatarCompositeKey(p.avatar_key, p.avatar_url, p.avatar_frame),
-          avatar_url: p.avatar_url || null
+          avatar_url: p.avatar_url || null,
+          comment_decoration_id: normalizeCommentDecorationId(p.comment_decoration_id)
         };
         this.profileCache.set(userId, resolved);
         return resolved;
       }
     } catch (_) {}
-    return { username: 'Member', avatar_key: 'avatar_1', avatar_url: null };
+    return { username: 'Member', avatar_key: 'avatar_1', avatar_url: null, comment_decoration_id: null };
   },
 
   ensureSubscribed(animeId) {
@@ -9238,9 +9311,11 @@ function applyPendingCommunityReplyTarget() {
     const existingBody = existingComment.content ?? existingComment.body ?? '';
     state.discussion.activeReplyTarget = {
       messageId: existingComment.id,
+      authorUserId: existingComment.user_id || null,
       senderName: existingComment.username || pending.username || 'Member',
       previewText: existingBody.slice(0, 180),
       stickerCode: extractFirstStickerCode(existingBody),
+      decorationId: normalizeCommentDecorationId(existingComment.comment_decoration_id),
       targetUserId: existingComment.user_id,
       sourceType: existingComment.source_type || 'comment',
       rootCommentId: existingComment._rootCommentId || existingComment.id
@@ -9293,9 +9368,11 @@ async function postAnimeComment() {
     const flatReplyTo = replyTarget
       ? {
           messageId: replyTarget.messageId,
+          authorUserId: replyTarget.authorUserId || replyTarget.targetUserId || null,
           senderName: replyTarget.senderName,
           previewText: replyTarget.previewText || '',
-          stickerCode: replyTarget.stickerCode || extractFirstStickerCode(replyTarget.previewText || '')
+          stickerCode: replyTarget.stickerCode || extractFirstStickerCode(replyTarget.previewText || ''),
+          decorationId: normalizeCommentDecorationId(replyTarget.decorationId)
         }
       : null;
     let res = null;
@@ -11894,7 +11971,7 @@ function renderProfileScreen() {
         type="button"
         id="btn-open-avatar-frames"
         class="app-card clickable avatar-frames-trigger-btn"
-        style="width:100%;margin-bottom:16px;text-align:left;"
+        style="width:100%;margin-bottom:12px;text-align:left;"
       >
         <div class="avatar-frames-trigger-left">
           <div class="avatar-frames-trigger-preview">
@@ -11913,18 +11990,54 @@ function renderProfileScreen() {
               ${
                 activeFrame
                   ? `Equipped: ${escapeHtml(activeFrame.name)} • All avatars`
-                  : '10 Collector Frames • Usable on all avatars'
+                  : `${BUILT_IN_AVATAR_FRAMES.length} Collector Frames • Usable on all avatars`
               }
             </div>
           </div>
         </div>
         <div class="avatar-frames-trigger-right">
           <span class="avatar-frames-status-pill ${framesUnlocked ? 'unlocked' : 'locked'}">
-            ${framesUnlocked ? '★ UNLOCKED' : `🔒 ${userXp} / ${AVATAR_FRAME_UNLOCK_XP} XP`}
+            ${framesUnlocked ? '★ UNLOCKED' : `🔒 ${userXp} / ${CUSTOMIZATION_UNLOCK_XP} XP`}
           </span>
           <span style="color:var(--accent-primary);font-size:20px;line-height:1;">›</span>
         </div>
       </button>
+
+      ${(() => {
+        const activeDec = getCommentDecorationPreset(state.profile.commentDecorationId);
+        const previewDec = activeDec || BUILT_IN_COMMENT_DECORATIONS[0];
+        return `
+          <button
+            type="button"
+            id="btn-open-comment-decorations"
+            class="app-card clickable avatar-frames-trigger-btn comment-dec-trigger-btn"
+            style="width:100%;margin-bottom:16px;text-align:left;"
+          >
+            <div class="avatar-frames-trigger-left">
+              <div class="comment-dec-trigger-thumb">
+                <img src="${previewDec.img}" alt="${escapeHtml(previewDec.name)}" loading="lazy" decoding="async" />
+              </div>
+              <div style="min-width:0;">
+                <div class="micro-label" style="color:var(--accent-primary);letter-spacing:1.8px;">CHAT &amp; COMMENTS</div>
+                <div class="serif-heading" style="font-size:22px;line-height:1.15;margin-top:2px;">Comment Decorations</div>
+                <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                  ${
+                    activeDec
+                      ? `Equipped: ${escapeHtml(activeDec.name)} • Illustrated character overlay`
+                      : `${BUILT_IN_COMMENT_DECORATIONS.length} Illustrated Character Decorations`
+                  }
+                </div>
+              </div>
+            </div>
+            <div class="avatar-frames-trigger-right">
+              <span class="avatar-frames-status-pill ${framesUnlocked ? 'unlocked' : 'locked'}">
+                ${framesUnlocked ? '★ UNLOCKED' : `🔒 ${userXp} / ${CUSTOMIZATION_UNLOCK_XP} XP`}
+              </span>
+              <span style="color:var(--accent-primary);font-size:20px;line-height:1;">›</span>
+            </div>
+          </button>
+        `;
+      })()}
 
       <div class="app-card" style="background:linear-gradient(135deg,var(--accent-soft),var(--card-bg));border-color:var(--accent-border);margin-bottom:16px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
@@ -12242,6 +12355,73 @@ function renderSettingsScreen() {
                         : ''
                     }
                   </div>
+
+                  ${(() => {
+                    const sXp = getUserXp();
+                    const sUnlocked = sXp >= CUSTOMIZATION_UNLOCK_XP;
+                    const sRemaining = Math.max(0, CUSTOMIZATION_UNLOCK_XP - sXp);
+                    const sFrame = getAvatarFramePreset(state.profile.avatarKey);
+                    const sDec = getCommentDecorationPreset(state.profile.commentDecorationId);
+                    const sPreviewDec = sDec || BUILT_IN_COMMENT_DECORATIONS[0];
+                    return `
+                      <div class="app-card">
+                        <div class="appearance-section-header">
+                          <div>
+                            <div class="micro-label" style="color:var(--accent-primary);">PROFILE &amp; CHAT CUSTOMIZATION</div>
+                            <div class="serif-heading" style="font-size:21px;margin-top:2px;">Avatar Frames &amp; Comment Decorations</div>
+                            <div class="appearance-section-subtitle">
+                              ${
+                                sUnlocked
+                                  ? `50 XP milestone reached (${sXp} XP) — all ${BUILT_IN_AVATAR_FRAMES.length} Avatar Frames and ${BUILT_IN_COMMENT_DECORATIONS.length} Comment Decorations are unlocked.`
+                                  : `Reach ${CUSTOMIZATION_UNLOCK_XP} XP to unlock all Avatar Frames & Comment Decorations (${sXp}/${CUSTOMIZATION_UNLOCK_XP} XP • ${sRemaining} XP remaining).`
+                              }
+                            </div>
+                          </div>
+                          <span class="avatar-frames-status-pill ${sUnlocked ? 'unlocked' : 'locked'}">
+                            ${sUnlocked ? '★ UNLOCKED' : `🔒 ${sXp}/${CUSTOMIZATION_UNLOCK_XP} XP`}
+                          </span>
+                        </div>
+
+                        <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
+                          <button
+                            type="button"
+                            id="btn-settings-open-avatar-frames"
+                            class="settings-customization-row"
+                          >
+                            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                              ${renderAvatarCircle(state.profile.avatarKey, state.profile.username || 'A', 36, '', sFrame ? sFrame.key : 'frame_1')}
+                              <div style="min-width:0;text-align:left;">
+                                <div style="font-size:14px;font-weight:700;color:var(--text-primary);">Avatar Frames</div>
+                                <div style="font-size:12px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                  ${sFrame ? `Equipped: ${escapeHtml(sFrame.name)}` : `${BUILT_IN_AVATAR_FRAMES.length} frames available`}
+                                </div>
+                              </div>
+                            </div>
+                            <span style="color:var(--accent-primary);font-size:18px;">›</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            id="btn-settings-open-comment-decorations"
+                            class="settings-customization-row"
+                          >
+                            <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                              <div class="comment-dec-trigger-thumb compact">
+                                <img src="${sPreviewDec.img}" alt="${escapeHtml(sPreviewDec.name)}" loading="lazy" decoding="async" />
+                              </div>
+                              <div style="min-width:0;text-align:left;">
+                                <div style="font-size:14px;font-weight:700;color:var(--text-primary);">Comment Decorations</div>
+                                <div style="font-size:12px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                                  ${sDec ? `Equipped: ${escapeHtml(sDec.name)}` : `${BUILT_IN_COMMENT_DECORATIONS.length} illustrated character decorations`}
+                                </div>
+                              </div>
+                            </div>
+                            <span style="color:var(--accent-primary);font-size:18px;">›</span>
+                          </button>
+                        </div>
+                      </div>
+                    `;
+                  })()}
                 </div>
               `;
             })()
@@ -12728,17 +12908,7 @@ function renderAnimeDiscussionSection(anime, options = {}) {
                   const isUnicodeSolo = !soloEid && isSoloUnicodeEmoji(rawBody);
                   const replyTo = c.replyTo || null;
                   const quoteButtonHtml = (standalone = false) =>
-                    replyTo && (replyTo.previewText || replyTo.stickerCode)
-                      ? `<button
-                           type="button"
-                           class="c-quote-preview ${standalone ? 'standalone-quote' : ''}"
-                           data-jump-comment="${escapeHtml(replyTo.messageId || '')}"
-                           title="Jump to quoted message"
-                         >
-                           <span class="c-quote-author">@${escapeHtml(replyTo.senderName || 'Member')}</span>
-                           <span class="c-quote-text">${renderQuotedPreviewContentHtml(replyTo.previewText, replyTo.stickerCode)}</span>
-                         </button>`
-                      : '';
+                    renderCompactReplyQuoteHtml(replyTo, currentUserId, standalone);
 
                   const cachedProfile = DiscussionRealtimeManager.profileCache.get(c.user_id);
                   const effectiveAvatarKey = isMine
@@ -12747,12 +12917,13 @@ function renderAnimeDiscussionSection(anime, options = {}) {
                   const effectiveUsername = isMine
                     ? (state.profile.username || cachedProfile?.username || c.username || 'Member')
                     : (cachedProfile?.username || c.username || 'Member');
+                  const messageDecorationId = normalizeCommentDecorationId(c.comment_decoration_id);
                   const timestampText = `${formatDiscussionTimestamp(c.created_at)}${c.updated_at && c.updated_at !== c.created_at ? ' • edited' : ''}`;
 
                   return `
                     <div class="c-msg-group ${isCommentHighlighted ? 'highlight-pulse' : ''}" id="discussion-comment-${escapeHtml(c.id)}">
                       <div
-                        class="c-msg ${isMine ? 'mine' : ''}"
+                        class="c-msg ${isMine ? 'mine' : ''} ${messageDecorationId ? 'has-dec-msg' : ''}"
                         data-ctx-comment="${escapeHtml(c.id)}"
                         data-ctx-source="${escapeHtml(c.source_type || 'comment')}"
                         data-ctx-uid="${escapeHtml(c.user_id)}"
@@ -12802,10 +12973,16 @@ function renderAnimeDiscussionSection(anime, options = {}) {
                                 ${renderMentionsDisplayHtml(c.mentions)}
                               `
                               : `
-                                <div class="c-bubble ${isCommentHighlighted ? 'highlight-pulse' : ''}">
-                                  ${quoteButtonHtml(false)}
-                                  <div class="c-bubble-body-text">${renderMentionHighlightedHtml(rawBody)}</div>
-                                </div>
+                                ${renderCommentDecorationBubbleHtml({
+                                  authorUserId: c.user_id,
+                                  viewerUserId: currentUserId,
+                                  decorationId: messageDecorationId,
+                                  bubbleClasses: isCommentHighlighted ? 'highlight-pulse' : '',
+                                  innerHtml: `
+                                    ${quoteButtonHtml(false)}
+                                    <div class="c-bubble-body-text">${renderMentionHighlightedHtml(rawBody)}</div>
+                                  `
+                                })}
                                 ${renderMentionsDisplayHtml(c.mentions)}
                               `
                           }
@@ -13974,8 +14151,8 @@ function renderModals() {
           <p class="avatar-frames-desc" style="margin-bottom:8px;text-align:center;">
             ${
               framesUnlocked
-                ? 'You have 50+ XP! Equip any frame below across any avatar — visible to everyone in Community & Chat.'
-                : `Unlock all 10 collector frames at ${AVATAR_FRAME_UNLOCK_XP} XP (${remainingXp} XP remaining).`
+                ? `You have 50+ XP! Equip any of the ${BUILT_IN_AVATAR_FRAMES.length} frames below across any avatar — visible to everyone in Community & Chat.`
+                : `Unlock all ${BUILT_IN_AVATAR_FRAMES.length} collector frames & all ${BUILT_IN_COMMENT_DECORATIONS.length} comment decorations together at ${CUSTOMIZATION_UNLOCK_XP} XP (${remainingXp} XP remaining).`
             }
           </p>
 
@@ -14020,6 +14197,197 @@ function renderModals() {
                     ${!framesUnlocked ? `<div class="avatar-frame-lock-badge" aria-label="Locked">🔒</div>` : ''}
                   </div>
                   <span class="avatar-frame-tile-name">${escapeHtml(fr.name)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  if (state.showCommentDecorationsModal) {
+    const equippedDecId = normalizeCommentDecorationId(state.profile.commentDecorationId);
+    const previewDecId =
+      state.commentDecorationPreviewId !== undefined
+        ? normalizeCommentDecorationId(state.commentDecorationPreviewId)
+        : equippedDecId || BUILT_IN_COMMENT_DECORATIONS[0].id;
+    const previewDec = getCommentDecorationPreset(previewDecId);
+    const equippedDec = getCommentDecorationPreset(equippedDecId);
+    const userXp = getUserXp();
+    const isUnlocked = userXp >= CUSTOMIZATION_UNLOCK_XP;
+    const remainingXp = Math.max(0, CUSTOMIZATION_UNLOCK_XP - userXp);
+    const xpProgressPct = Math.min(100, Math.round((userXp / CUSTOMIZATION_UNLOCK_XP) * 100));
+    const displayName = state.session ? state.profile.username || 'Member' : 'Guest Tracker';
+    const previewAuthorId = state.session?.userId || 'preview_author_self';
+    const previewOtherViewerId = 'preview_other_viewer_id';
+    const isPreviewCurrentlyEquipped = previewDecId === equippedDecId;
+
+    return `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal-sheet comment-dec-modal-sheet" onclick="event.stopPropagation()">
+          <div class="avatar-frames-header" style="align-items:center;">
+            <div>
+              <div class="micro-label" style="color:var(--accent-primary);letter-spacing:2px;">CHAT &amp; COMMENTS CUSTOMIZATION</div>
+              <h3 class="serif-heading" style="font-size:25px;margin-top:2px;">Comment Decorations</h3>
+            </div>
+            <button type="button" class="hub-close" id="btn-close-modal" aria-label="Close">✕</button>
+          </div>
+
+          <div class="comment-dec-xp-row">
+            <div style="min-width:0;">
+              <div style="font-size:13px;font-weight:700;color:var(--text-primary);">
+                ${
+                  isUnlocked
+                    ? `All ${BUILT_IN_COMMENT_DECORATIONS.length} Comment Decorations Unlocked`
+                    : `50 XP Required to Equip (${remainingXp} XP remaining)`
+                }
+              </div>
+              <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">
+                ${
+                  equippedDec
+                    ? `Currently equipped: ${escapeHtml(equippedDec.name)}`
+                    : 'Currently using standard undecorated messages'
+                }
+              </div>
+            </div>
+            <span class="avatar-frames-status-pill ${isUnlocked ? 'unlocked' : 'locked'}">
+              ${isUnlocked ? `★ ${userXp} XP • UNLOCKED` : `🔒 ${userXp} / ${CUSTOMIZATION_UNLOCK_XP} XP`}
+            </span>
+          </div>
+
+          <div class="avatar-frames-progress-wrap" style="margin-bottom:14px;">
+            <div class="avatar-frames-progress-track">
+              <div class="avatar-frames-progress-fill" style="width:${xpProgressPct}%;"></div>
+            </div>
+            <span class="avatar-frames-progress-label tabular-num">${Math.min(userXp, CUSTOMIZATION_UNLOCK_XP)}/${CUSTOMIZATION_UNLOCK_XP} XP</span>
+          </div>
+
+          <div class="comment-dec-live-preview-box">
+            <div class="comment-dec-live-preview-head">
+              <div>
+                <div class="micro-label" style="color:var(--accent-primary);letter-spacing:1.4px;">LIVE DUAL-PERSPECTIVE PREVIEW</div>
+                <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">
+                  ${
+                    previewDec
+                      ? `Previewing <strong>${escapeHtml(previewDec.name)}</strong> — ${escapeHtml(previewDec.subtitle)}`
+                      : 'Previewing <strong>None</strong> — Default clean message style'
+                  }
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                ${
+                  equippedDecId
+                    ? `<button type="button" class="btn-secondary" data-equip-comment-dec="" style="height:34px;padding:0 12px;font-size:12px;">Remove</button>`
+                    : ''
+                }
+                <button
+                  type="button"
+                  class="btn-primary"
+                  data-equip-comment-dec="${escapeHtml(previewDecId || '')}"
+                  style="height:34px;padding:0 14px;font-size:12px;"
+                  ${isPreviewCurrentlyEquipped ? 'disabled' : ''}
+                >
+                  ${
+                    isPreviewCurrentlyEquipped
+                      ? '✓ Equipped'
+                      : !previewDecId
+                      ? 'Use Undecorated'
+                      : isUnlocked
+                      ? 'Equip Decoration'
+                      : `🔒 Unlock at ${CUSTOMIZATION_UNLOCK_XP} XP`
+                  }
+                </button>
+              </div>
+            </div>
+
+            <div class="comment-dec-preview-lanes">
+              <div class="comment-dec-preview-lane">
+                <div class="comment-dec-lane-label">Your View (Author • Right, Original)</div>
+                <div class="c-msg mine ${previewDec ? 'has-dec-msg' : ''}" style="margin:0;">
+                  <div class="c-msg-avatar-wrap">${renderAvatarCircle(state.profile.avatarKey, displayName, 30)}</div>
+                  <div class="c-bubble-wrap">
+                    <div class="c-user mine">
+                      <span class="c-time">Just now</span>
+                      <span>${escapeHtml(displayName)}</span>
+                    </div>
+                    ${renderCommentDecorationBubbleHtml({
+                      authorUserId: previewAuthorId,
+                      viewerUserId: previewAuthorId,
+                      decorationId: previewDecId,
+                      innerHtml: `<div class="c-bubble-body-text">That finale animation was unreal! Ready for next week's episode.</div>`
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div class="comment-dec-preview-lane">
+                <div class="comment-dec-lane-label">Other Viewer's View (Left, Mirrored Artwork)</div>
+                <div class="c-msg ${previewDec ? 'has-dec-msg' : ''}" style="margin:0;">
+                  <div class="c-msg-avatar-wrap">${renderAvatarCircle(state.profile.avatarKey, displayName, 30)}</div>
+                  <div class="c-bubble-wrap">
+                    <div class="c-user">
+                      <span>${escapeHtml(displayName)}</span>
+                      <span class="c-time">Just now</span>
+                    </div>
+                    ${renderCommentDecorationBubbleHtml({
+                      authorUserId: previewAuthorId,
+                      viewerUserId: previewOtherViewerId,
+                      decorationId: previewDecId,
+                      innerHtml: `<div class="c-bubble-body-text">That finale animation was unreal! Ready for next week's episode.</div>`
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="comment-dec-gallery-grid">
+            <button
+              type="button"
+              class="comment-dec-card ${!previewDecId ? 'is-previewing' : ''} ${!equippedDecId ? 'is-equipped' : ''}"
+              data-preview-comment-dec=""
+            >
+              <div class="comment-dec-card-art is-none">
+                <span>Clean Default Bubble</span>
+              </div>
+              <div class="comment-dec-card-meta">
+                <div>
+                  <div class="comment-dec-card-name">None (Undecorated)</div>
+                  <div class="comment-dec-card-sub">Standard message bubble</div>
+                </div>
+                ${!equippedDecId ? `<span class="comment-dec-pill equipped">Equipped</span>` : ''}
+              </div>
+            </button>
+
+            ${BUILT_IN_COMMENT_DECORATIONS.map((dec) => {
+              const isEquipped = equippedDecId === dec.id;
+              const isPreviewing = previewDecId === dec.id;
+              return `
+                <button
+                  type="button"
+                  class="comment-dec-card ${isPreviewing ? 'is-previewing' : ''} ${isEquipped ? 'is-equipped' : ''} ${!isUnlocked ? 'is-locked' : ''}"
+                  style="--dec-accent:${dec.accent};"
+                  data-preview-comment-dec="${escapeHtml(dec.id)}"
+                  title="${isUnlocked ? `Preview ${escapeHtml(dec.name)}` : `Preview ${escapeHtml(dec.name)} (Unlocks at ${CUSTOMIZATION_UNLOCK_XP} XP)`}"
+                >
+                  <div class="comment-dec-card-art">
+                    <img src="${dec.img}" alt="${escapeHtml(dec.name)}" loading="lazy" decoding="async" />
+                    ${!isUnlocked ? `<span class="comment-dec-lock-corner" aria-label="Locked">🔒</span>` : ''}
+                  </div>
+                  <div class="comment-dec-card-meta">
+                    <div style="min-width:0;">
+                      <div class="comment-dec-card-name">${escapeHtml(dec.name)}</div>
+                      <div class="comment-dec-card-sub">${escapeHtml(dec.subtitle)}</div>
+                    </div>
+                    ${
+                      isEquipped
+                        ? `<span class="comment-dec-pill equipped">✓ Equipped</span>`
+                        : !isUnlocked
+                        ? `<span class="comment-dec-pill locked">50 XP</span>`
+                        : `<span class="comment-dec-pill ready">Preview</span>`
+                    }
+                  </div>
                 </button>
               `;
             }).join('')}
@@ -14133,14 +14501,26 @@ function renderModals() {
                                 const revDisplayName = isMyRev
                                   ? (state.profile.username || cachedRevProf?.username || rev.username || 'Member')
                                   : (cachedRevProf?.username || rev.username || 'Member');
+                                const revDec = getCommentDecorationPreset(rev.comment_decoration_id);
+                                const revOrient = revDec
+                                  ? resolveCommentDecorationOrientation(rev.user_id, state.session?.userId)
+                                  : null;
                                 return `
                                   <div
-                                    class="community-comment-item"
+                                    class="community-comment-item ${revDec ? `has-review-dec ${revOrient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left'}` : ''}"
+                                    ${revDec ? `style="--dec-accent:${revDec.accent};"` : ''}
                                     data-ctx-comm-note="1"
                                     data-ctx-uid="${escapeHtml(rev.user_id || '')}"
                                     data-ctx-name="${escapeHtml(revDisplayName)}"
                                     data-ctx-av="${escapeHtml(revAvatarKey)}"
                                   >
+                                    ${
+                                      revDec
+                                        ? `<div class="c-review-dec-banner ${revOrient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left'}" aria-hidden="true" data-dec-mirrored="${revOrient.mirrored ? '1' : '0'}">
+                                             <img class="c-dec-artwork-img ${revOrient.mirrored ? 'is-mirrored' : ''}" src="${revDec.img}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" />
+                                           </div>`
+                                        : ''
+                                    }
                                     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
                                       <div style="display:flex;align-items:center;gap:10px;min-width:0;overflow:visible;">
                                         ${renderAvatarCircle(revAvatarKey, revDisplayName, 34)}
@@ -16405,16 +16785,8 @@ function bindAppEvents() {
   };
 
   const scheduleCommQuickRateAutoSave = () => {
+    // Disabled silent auto-save: ratings must only be submitted on explicit Save button click
     clearCommQuickRateAutoSave();
-    if (!state.communityQuickRate || state.communityQuickRate.saving) return;
-    const targetAid = Number(state.communityQuickRate.animeId);
-    commQuickRateAutoSaveTimer = setTimeout(() => {
-      commQuickRateAutoSaveTimer = null;
-      if (activeRatingSliderDragCount > 0) return;
-      if (!state.communityQuickRate || state.communityQuickRate.saving) return;
-      if (Number(state.communityQuickRate.animeId) !== targetAid) return;
-      commitCommunityQuickRate({ silent: true });
-    }, 3000);
   };
 
   document.querySelectorAll('[data-comm-quick-rate]').forEach((btn) => {
@@ -16822,6 +17194,26 @@ function bindAppEvents() {
   if (openAv) openAv.onclick = () => { state.showAvatarModal = true; renderApp(); };
   const openAvFrames = document.getElementById('btn-open-avatar-frames');
   if (openAvFrames) openAvFrames.onclick = () => { state.showAvatarFramesModal = true; renderApp(); };
+  const openCommentDecs = document.getElementById('btn-open-comment-decorations');
+  if (openCommentDecs) {
+    openCommentDecs.onclick = () => {
+      state.commentDecorationPreviewId =
+        normalizeCommentDecorationId(state.profile.commentDecorationId) || BUILT_IN_COMMENT_DECORATIONS[0].id;
+      state.showCommentDecorationsModal = true;
+      renderApp();
+    };
+  }
+  const openSettingsFrames = document.getElementById('btn-settings-open-avatar-frames');
+  if (openSettingsFrames) openSettingsFrames.onclick = () => { state.showAvatarFramesModal = true; renderApp(); };
+  const openSettingsDecs = document.getElementById('btn-settings-open-comment-decorations');
+  if (openSettingsDecs) {
+    openSettingsDecs.onclick = () => {
+      state.commentDecorationPreviewId =
+        normalizeCommentDecorationId(state.profile.commentDecorationId) || BUILT_IN_COMMENT_DECORATIONS[0].id;
+      state.showCommentDecorationsModal = true;
+      renderApp();
+    };
+  }
   const openProfEdit = document.getElementById('btn-open-profile-edit');
   if (openProfEdit) openProfEdit.onclick = () => { state.showProfileEditModal = true; renderApp(); };
 
@@ -17067,29 +17459,18 @@ function bindAppEvents() {
     }
 
     try {
-      if (state.detailAnime.inWatchlist) {
-        await saveVaultEntry(
-          {
-            ...state.detailAnime,
-            rating10: cleanRating,
-            reviewNotes: cleanNotes
-          },
-          { addToHome: false, throwOnError: true }
-        );
-      } else {
-        await submitCommunityCommentNote(
-          state.detailAnime.animeId,
-          cleanRating,
-          cleanNotes,
-          state.detailAnime,
-          {
-            throwOnError: true,
-            silentToast: true,
-            silentRender: silent,
-            replaceNote: true
-          }
-        );
-      }
+      await submitCommunityCommentNote(
+        state.detailAnime.animeId,
+        cleanRating,
+        cleanNotes,
+        state.detailAnime,
+        {
+          throwOnError: true,
+          silentToast: true,
+          silentRender: silent,
+          replaceNote: true
+        }
+      );
       if (!silent) {
         const starsStr = cleanRating ? `${(Number(cleanRating) / 2).toFixed(1)} ★` : '';
         const msg =
@@ -17137,19 +17518,9 @@ function bindAppEvents() {
       pill.classList.toggle('active', Boolean(sent && pill.getAttribute('data-sentiment-key') === sent.key));
     });
   };
-  const scheduleDetailRatingAutoSave = (nextStars) => {
+  const scheduleDetailRatingAutoSave = (_nextStars) => {
+    // Disabled silent auto-save: ratings and reviews must only be submitted on explicit Save button click
     clearDetailRatingAutoSave();
-    if (!state.detailAnime) return;
-    const targetAid = Number(state.detailAnime.animeId);
-    detailRatingAutoSaveTimer = setTimeout(() => {
-      detailRatingAutoSaveTimer = null;
-      if (activeRatingSliderDragCount > 0) return;
-      if (state.detailRatingSaving) return;
-      if (!state.detailAnime || Number(state.detailAnime.animeId) !== targetAid) return;
-      // Do not interrupt while user is actively typing a note
-      if (document.activeElement && document.activeElement.id === 'inp-detail-notes') return;
-      saveDetailRatingOrNote(starsToRating10(nextStars), undefined, 'rating', { silent: true });
-    }, 3000);
   };
   document.querySelectorAll('[data-star-val]').forEach((btn) => {
     btn.onclick = () => {
@@ -17355,9 +17726,11 @@ function bindAppEvents() {
     const sCode = extractFirstStickerCode(rawBody);
     state.discussion.activeReplyTarget = {
       messageId,
+      authorUserId: msg?.user_id || targetUserId || null,
       senderName: msg?.username || targetUsername || 'Member',
       previewText: rawBody.slice(0, 180),
       stickerCode: sCode,
+      decorationId: normalizeCommentDecorationId(msg?.comment_decoration_id),
       targetUserId: msg?.user_id || targetUserId,
       sourceType: msg?.source_type || 'comment',
       rootCommentId: msg?._rootCommentId || messageId
@@ -17614,6 +17987,7 @@ function bindAppEvents() {
     state.quickEditAnime = null;
     state.showAvatarModal = false;
     state.showAvatarFramesModal = false;
+    state.showCommentDecorationsModal = false;
     state.showProfileEditModal = false;
     state.showCreateCollectionModal = false;
     state.communityCommentsAnimeId = null;
@@ -17774,7 +18148,15 @@ function bindAppEvents() {
               saveProfileCache();
             }
           }
-        } catch (_) {
+        } catch (rpcErr) {
+          if (targetFrame && /50\s*XP|invalid/i.test(String(rpcErr?.message || ''))) {
+            state.profile.avatarKey = baseKey;
+            syncOwnAvatarAcrossViews(baseKey);
+            saveProfileCache();
+            showToast(rpcErr.message || `Requires ${CUSTOMIZATION_UNLOCK_XP} XP to unlock.`, true);
+            renderApp();
+            return;
+          }
           syncedViaRpc = false;
         }
         if (!syncedViaRpc) {
@@ -17789,6 +18171,89 @@ function bindAppEvents() {
               avatar_key: nextComposite,
               avatar_url: null
             }).catch(() => {});
+          }
+        }
+      }
+    };
+  });
+
+  document.querySelectorAll('[data-preview-comment-dec]').forEach((el) => {
+    el.onclick = () => {
+      const rawId = String(el.getAttribute('data-preview-comment-dec') || '').trim();
+      state.commentDecorationPreviewId = rawId ? normalizeCommentDecorationId(rawId) : null;
+      renderApp();
+    };
+  });
+
+  document.querySelectorAll('[data-equip-comment-dec]').forEach((el) => {
+    el.onclick = async () => {
+      const rawId = String(el.getAttribute('data-equip-comment-dec') || '').trim();
+      const targetDec = rawId ? normalizeCommentDecorationId(rawId) : null;
+      if (rawId && !targetDec) {
+        showToast('Invalid comment decoration selection.', true);
+        return;
+      }
+      const userXp = getUserXp();
+      if (targetDec && userXp < CUSTOMIZATION_UNLOCK_XP) {
+        showToast(
+          `Requires ${CUSTOMIZATION_UNLOCK_XP} XP to unlock Comment Decorations (${userXp}/${CUSTOMIZATION_UNLOCK_XP} XP).`
+        );
+        return;
+      }
+      const previousDec = normalizeCommentDecorationId(state.profile.commentDecorationId);
+      if (previousDec === targetDec) return;
+      state.profile.commentDecorationId = targetDec;
+      state.commentDecorationPreviewId = targetDec;
+      saveProfileCache();
+      if (state.session?.userId && typeof DiscussionRealtimeManager !== 'undefined') {
+        const cached = DiscussionRealtimeManager.profileCache.get(state.session.userId) || {};
+        DiscussionRealtimeManager.profileCache.set(state.session.userId, {
+          ...cached,
+          username: state.profile.username || cached.username || 'Member',
+          avatar_key: state.profile.avatarKey || cached.avatar_key || 'avatar_1',
+          comment_decoration_id: targetDec
+        });
+      }
+      const chosenDec = getCommentDecorationPreset(targetDec);
+      showToast(chosenDec ? `Equipped "${chosenDec.name}" comment decoration!` : 'Comment decoration removed.');
+      renderApp();
+      if (state.session) {
+        const uid = encodeURIComponent(state.session.userId);
+        let syncedViaRpc = false;
+        try {
+          const rpcRes = await supabaseRequest('/rest/v1/rpc/equip_comment_decoration', 'POST', {
+            p_decoration_id: targetDec || null
+          });
+          if (rpcRes && typeof rpcRes === 'object') {
+            syncedViaRpc = true;
+            state.profile.commentDecorationId = normalizeCommentDecorationId(rpcRes.comment_decoration_id);
+            if (typeof rpcRes.xp === 'number') {
+              state.profile.xp = rpcRes.xp;
+            }
+            saveProfileCache();
+          }
+        } catch (rpcErr) {
+          if (/50\s*XP|invalid|sign in/i.test(String(rpcErr?.message || ''))) {
+            state.profile.commentDecorationId = previousDec;
+            saveProfileCache();
+            showToast(rpcErr.message || `Requires ${CUSTOMIZATION_UNLOCK_XP} XP to unlock Comment Decorations.`, true);
+            renderApp();
+            return;
+          }
+          syncedViaRpc = false;
+        }
+        if (!syncedViaRpc) {
+          try {
+            await supabaseRequest(`/rest/v1/profiles?id=eq.${uid}`, 'PATCH', {
+              comment_decoration_id: targetDec || null
+            });
+          } catch (patchErr) {
+            if (/50\s*XP|invalid/i.test(String(patchErr?.message || ''))) {
+              state.profile.commentDecorationId = previousDec;
+              saveProfileCache();
+              showToast(patchErr.message || `Requires ${CUSTOMIZATION_UNLOCK_XP} XP to unlock Comment Decorations.`, true);
+              renderApp();
+            }
           }
         }
       }

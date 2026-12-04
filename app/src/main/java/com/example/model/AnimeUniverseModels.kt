@@ -84,7 +84,8 @@ enum class BuiltInAvatar(
     }
 }
 
-const val AVATAR_FRAME_UNLOCK_XP = 50
+const val CUSTOMIZATION_UNLOCK_XP = 50
+const val AVATAR_FRAME_UNLOCK_XP = CUSTOMIZATION_UNLOCK_XP
 
 enum class BuiltInAvatarFrame(
     val key: String,
@@ -100,10 +101,15 @@ enum class BuiltInAvatarFrame(
     FRAME_7("frame_7", "Spectral Lantern", Color(0xFF60A5FA)),
     FRAME_8("frame_8", "Crimson Eclipse", Color(0xFFEF4444)),
     FRAME_9("frame_9", "Astral Cube", Color(0xFF818CF8)),
-    FRAME_10("frame_10", "Lunar Seraph", Color(0xFFBAE6FD));
+    FRAME_10("frame_10", "Lunar Seraph", Color(0xFFBAE6FD)),
+    FRAME_11("frame_11", "Sandrone Clockwork", Color(0xFFF59E0B)),
+    FRAME_12("frame_12", "Zibai Celestial", Color(0xFFFDE68A)),
+    FRAME_13("frame_13", "Solar Grimoire", Color(0xFFFBBF24)),
+    FRAME_14("frame_14", "Astral Orbit", Color(0xFF60A5FA)),
+    FRAME_15("frame_15", "Crimson Compass", Color(0xFFF43F5E));
 
     companion object {
-        private val frameRegex = Regex("""(?:^|\||:)frame[_-]?(10|[1-9])(?:\b|$)""", RegexOption.IGNORE_CASE)
+        private val frameRegex = Regex("""(?:^|\||:)frame[_-]?(1[0-5]|[1-9])(?:\b|$)""", RegexOption.IGNORE_CASE)
 
         fun extractKey(rawAvatarKey: String?, rawAvatarUrl: String? = null): String? {
             val candidates = listOfNotNull(rawAvatarKey, rawAvatarUrl)
@@ -112,7 +118,7 @@ enum class BuiltInAvatarFrame(
             for (c in candidates) {
                 val match = frameRegex.find(c)
                 val idx = match?.groupValues?.getOrNull(1)?.toIntOrNull()
-                if (idx != null && idx in 1..10) {
+                if (idx != null && idx in 1..15) {
                     return "frame_$idx"
                 }
             }
@@ -145,6 +151,41 @@ enum class BuiltInAvatarFrame(
     }
 }
 
+enum class BuiltInCommentDecoration(
+    val id: String,
+    val displayName: String,
+    val subtitle: String,
+    val accentColor: Color
+) {
+    ARLECCHINO("dec_arlecchino", "Arlecchino", "Crimson Hearth Flame", Color(0xFFEF4444)),
+    FURINA("dec_furina", "Furina", "Hydro Encore Ribbon", Color(0xFF38BDF8)),
+    FLINS("dec_flins", "Flins", "Spectral Lantern Drift", Color(0xFF60A5FA)),
+    LINNEA("dec_linnea", "Linnea", "Golden Crystal Trail", Color(0xFFF59E0B)),
+    CITLALI("dec_citlali", "Citlali", "Frost Starlight Drift", Color(0xFFC084FC)),
+    LAUMA("dec_lauma", "Lauma Spirit", "Lunar Antler Grove", Color(0xFF34D399)),
+    TURBO_SPARK("dec_turbo_spark", "Turbo Spark", "Volt Graffiti Burst", Color(0xFFFACC15)),
+    TIGHNARI("dec_tighnari", "Tighnari", "Verdant Arrow Bloom", Color(0xFF4ADE80)),
+    AINO("dec_aino", "Aino Mecha", "Bubble Workshop Pop", Color(0xFFF472B6)),
+    BOOTHILL("dec_boothill", "Boothill", "Outlaw Starfire Shot", Color(0xFFFB7185)),
+    ASTRAL_ORBIT("dec_astral_orbit", "Astral Orbit", "Celestial Ring Banner", Color(0xFF818CF8)),
+    SOLAR_GRIMOIRE("dec_solar_grimoire", "Solar Grimoire", "Sunlit Tome Crest", Color(0xFFFBBF24)),
+    CLOCKWORK_CREST("dec_clockwork_crest", "Clockwork Crest", "Gilded Gear Emblem", Color(0xFFD97706)),
+    CRIMSON_COMPASS("dec_crimson_compass", "Crimson Compass", "Rose Starlight Seal", Color(0xFFE11D48));
+
+    companion object {
+        fun normalizeId(rawId: String?): String? {
+            val cleaned = rawId?.trim()?.lowercase().orEmpty()
+            if (cleaned.isBlank() || cleaned == "null" || cleaned == "none") return null
+            return entries.firstOrNull { it.id == cleaned }?.id
+        }
+
+        fun fromId(rawId: String?): BuiltInCommentDecoration? {
+            val norm = normalizeId(rawId) ?: return null
+            return entries.firstOrNull { it.id == norm }
+        }
+    }
+}
+
 data class PrivacySettings(
     val userId: String = "",
     val watchlistVisibility: VisibilityLevel = VisibilityLevel.PRIVATE,
@@ -164,7 +205,8 @@ data class UserProfile(
     val canGenerateInvites: Boolean = false,
     val memberStatus: MemberStatus = MemberStatus.ACTIVE,
     val joinedAt: String? = null,
-    val xp: Int = 0
+    val xp: Int = 0,
+    val commentDecorationId: String? = null
 ) {
     val isAdmin: Boolean
         get() = role.equals("admin", ignoreCase = true)
@@ -211,7 +253,8 @@ data class CommunityMember(
     val role: String,
     val status: MemberStatus,
     val joinedAt: String?,
-    val privacy: PrivacySettings = PrivacySettings(userId = userId)
+    val privacy: PrivacySettings = PrivacySettings(userId = userId),
+    val commentDecorationId: String? = null
 )
 
 fun isHentaiOrAdultGenres(genres: Collection<String>, isAdultFlag: Boolean = false): Boolean {
@@ -240,7 +283,8 @@ data class CommunityReview(
     val likesCount: Int = 0,
     val likedByMe: Boolean = false,
     val genres: List<String> = emptyList(),
-    val isAdult: Boolean = isHentaiOrAdultGenres(genres)
+    val isAdult: Boolean = isHentaiOrAdultGenres(genres),
+    val commentDecorationId: String? = null
 )
 
 /**
