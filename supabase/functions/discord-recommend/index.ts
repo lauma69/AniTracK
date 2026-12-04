@@ -250,7 +250,7 @@ serve(async (req: Request) => {
     try {
       const fd = new FormData();
       fd.append("payload_json", JSON.stringify({
-        content: `By: ${username}\n<@&${cfg.role_id}>`,
+        content: `By: ${username} <@&${cfg.role_id}>`,
         allowed_mentions: { parse: [], roles: [String(cfg.role_id)] },
         embeds: [
           { color: embedColor, image: { url: `attachment://${fileName}` } },

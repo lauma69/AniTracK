@@ -3486,6 +3486,7 @@ async function fetchAnimeMetaForTemplate(animeId, animeTitle = '') {
     description(asHtml: false)
     trailer { id site }
     startDate { year month day }
+    bannerImage
     coverImage { extraLarge large medium }
     title { english romaji native }
   `;
@@ -4233,11 +4234,160 @@ function drawCenteredCanvasPillRow(ctx, pills, centerX, y, maxRowWidth, pillHeig
   ctx.textAlign = 'left';
 }
 
+function drawFourPointStar(ctx, cx, cy, outerR, innerR) {
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - outerR);
+  ctx.quadraticCurveTo(cx + innerR * 0.4, cy - innerR * 0.4, cx + outerR, cy);
+  ctx.quadraticCurveTo(cx + innerR * 0.4, cy + innerR * 0.4, cx, cy + outerR);
+  ctx.quadraticCurveTo(cx - innerR * 0.4, cy + innerR * 0.4, cx - outerR, cy);
+  ctx.quadraticCurveTo(cx - innerR * 0.4, cy - innerR * 0.4, cx, cy - outerR);
+  ctx.closePath();
+}
+
+function drawCrownIcon(ctx, cx, cy, w, h, color) {
+  const x0 = cx - w / 2;
+  const y0 = cy - h / 2;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x0 + 1, y0 + h - 2);
+  ctx.lineTo(x0, y0 + 3);
+  ctx.lineTo(x0 + w * 0.28, y0 + h * 0.56);
+  ctx.lineTo(cx, y0);
+  ctx.lineTo(x0 + w * 0.72, y0 + h * 0.56);
+  ctx.lineTo(x0 + w, y0 + 3);
+  ctx.lineTo(x0 + w - 1, y0 + h - 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(x0 + 1, y0 + h - 1.5, w - 2, 2);
+  ctx.restore();
+}
+
+function drawSakuraPetal(ctx, x, y, size, angle, alpha) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.globalAlpha = alpha;
+  const grad = ctx.createLinearGradient(-size, -size, size, size);
+  grad.addColorStop(0, '#F6C2DF');
+  grad.addColorStop(1, '#C57EB8');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(0, -size * 0.9);
+  ctx.bezierCurveTo(size * 0.85, -size * 0.75, size * 0.95, size * 0.45, 0, size * 0.95);
+  ctx.bezierCurveTo(-size * 0.95, size * 0.45, -size * 0.85, -size * 0.75, 0, -size * 0.9);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawSakuraBlossom(ctx, cx, cy, radius, alpha = 0.85) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  for (let i = 0; i < 5; i++) {
+    const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(a);
+    const g = ctx.createLinearGradient(0, 0, 0, -radius);
+    g.addColorStop(0, '#D48AC4');
+    g.addColorStop(0.65, '#F3B8DB');
+    g.addColorStop(1, '#FCE0F0');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, -radius * 0.12);
+    ctx.bezierCurveTo(radius * 0.48, -radius * 0.25, radius * 0.52, -radius * 0.92, radius * 0.1, -radius);
+    ctx.lineTo(0, -radius * 0.82);
+    ctx.lineTo(-radius * 0.1, -radius);
+    ctx.bezierCurveTo(-radius * 0.52, -radius * 0.92, -radius * 0.48, -radius * 0.25, 0, -radius * 0.12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius * 0.18, 0, Math.PI * 2);
+  ctx.fillStyle = '#F7D788';
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawMetaPillIcon(ctx, type, cx, cy) {
+  ctx.save();
+  if (type === 'tv') {
+    ctx.strokeStyle = '#A88BF5';
+    ctx.fillStyle = '#A88BF5';
+    ctx.lineWidth = 1.9;
+    drawRoundedRectPath(ctx, cx - 10, cy - 7, 20, 13, 3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, cy + 9);
+    ctx.lineTo(cx + 5, cy + 9);
+    ctx.moveTo(cx, cy + 6);
+    ctx.lineTo(cx, cy + 9);
+    ctx.stroke();
+  } else if (type === 'play') {
+    ctx.fillStyle = '#9BA6FA';
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, cy - 7);
+    ctx.lineTo(cx + 8, cy);
+    ctx.lineTo(cx - 5, cy + 7);
+    ctx.closePath();
+    ctx.fill();
+  } else if (type === 'clock') {
+    ctx.strokeStyle = '#9EA8F8';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 4.5);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + 3.8, cy + 2.2);
+    ctx.stroke();
+  } else if (type === 'status_finished') {
+    ctx.fillStyle = '#2EC27E';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0F1522';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - 4, cy + 0.3);
+    ctx.lineTo(cx - 1, cy + 3.5);
+    ctx.lineTo(cx + 4.5, cy - 3);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#F2C15B';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#120F1F';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function formatPremiumReleaseShort(startDate, seasonYear) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const y = Number(startDate?.year || seasonYear || 0);
+  const m = Number(startDate?.month || 0);
+  const d = Number(startDate?.day || 0);
+  if (y <= 0) return '';
+  if (m >= 1 && m <= 12) return d > 0 ? `${months[m - 1]} ${d}, ${y}` : `${months[m - 1]} ${y}`;
+  return String(y);
+}
+
 /**
- * Editorial Spotlight Discord Recommendation Template PNG Renderer.
- * Matches the centered-poster spotlight card aesthetic (atmospheric blurred backdrop,
- * large rounded vertical poster, serif title + subtitle, rating/format/status pills,
- * genre pills, centered synopsis, and decorated reviewer quote & avatar footer).
+ * Unified Luxury Anime Universe Template PNG Renderer used for BOTH
+ * in-app Shared Templates and Discord Recommendation embeds.
+ * Renders a 900x820 (@2x) gold-and-twilight editorial card with atmospheric banner,
+ * gold-framed vertical poster, gold-gradient serif title + native subtitle,
+ * 2x2 frosted metadata grid, violet genre pills, About + Watch Trailer glass panels,
+ * and glowing gold Anime Universe attribution bar.
  */
 async function renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta = null, activeAnime = null) {
   if (!grp) throw new Error('Recommendation template data is unavailable.');
@@ -4247,58 +4397,75 @@ async function renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta = null,
     }
   } catch (_) {}
 
-  const rootStyle = getComputedStyle(document.documentElement);
-  const cssVar = (name, fallback) => {
-    const val = String(rootStyle.getPropertyValue(name) || '').trim();
-    return val || fallback;
-  };
-
-  const cardBg = '#0D1018';
-  const elevatedSurface = '#171C28';
-  const borderSubtle = 'rgba(255, 255, 255, 0.10)';
-  const textPrimary = '#F6F8FC';
-  const textSecondary = '#B6C0D4';
-  const textMuted = '#828DA4';
-  const accentPrimary = cssVar('--accent-primary', '#6BE5C8');
-  const accentRgb = cssVar('--accent-rgb', '107, 229, 200');
-
   const lead = grp.lead_review || (grp.reviews && grp.reviews[0]) || {};
-  const reviews = Array.isArray(grp.reviews) && grp.reviews.length ? grp.reviews : [lead];
-  const extraContributors = Math.max(0, reviews.length - 1);
+  const mainTitle = String(
+    aniMeta?.title?.english ||
+    activeAnime?.titleEnglish ||
+    grp.anime_title ||
+    aniMeta?.title?.romaji ||
+    activeAnime?.title ||
+    'Anime'
+  ).trim();
+  const nativeSub = String(
+    aniMeta?.title?.native ||
+    (aniMeta?.title?.romaji && aniMeta.title.romaji.toLowerCase() !== mainTitle.toLowerCase()
+      ? aniMeta.title.romaji
+      : '') ||
+    activeAnime?.titleRomaji ||
+    ''
+  ).trim();
 
-  const mainTitle =
-    String(
-      aniMeta?.title?.english ||
-      activeAnime?.titleEnglish ||
-      grp.anime_title ||
-      aniMeta?.title?.romaji ||
-      activeAnime?.title ||
-      'Anime'
-    ).trim();
-  const romajiRaw = String(aniMeta?.title?.romaji || activeAnime?.titleRomaji || '').trim();
-  const subtitle =
-    romajiRaw && romajiRaw.toLowerCase() !== mainTitle.toLowerCase() ? romajiRaw : '';
+  const rawFmt = String(aniMeta?.format || activeAnime?.format || 'TV').trim().toUpperCase();
+  const isMovie = rawFmt === 'MOVIE';
+  const fmtMap = {
+    TV: 'TV Series',
+    TV_SHORT: 'TV Short',
+    MOVIE: 'Movie',
+    SPECIAL: 'Special',
+    OVA: 'OVA',
+    ONA: 'ONA',
+    MUSIC: 'Music'
+  };
+  const formatText = fmtMap[rawFmt] || (rawFmt ? rawFmt.replace(/_/g, ' ') : 'TV Series');
 
-  const userScore10 = grp.average_rating10 ? Number(grp.average_rating10) : 0;
-  const aniScore10 = aniMeta?.averageScore ? Number(aniMeta.averageScore) / 10 : 0;
-  const displayScore10 = userScore10 > 0 ? userScore10 : aniScore10 > 0 ? aniScore10 : 0;
-  const scoreLabel = displayScore10 > 0 ? `★ ${displayScore10.toFixed(1)} / 10` : '';
-
-  const rawFmt = aniMeta?.format || activeAnime?.format || '';
-  const fmtLabel = formatDiscordCardFormatLabel(rawFmt);
-  const episodesNum = Number(aniMeta?.episodes || activeAnime?.episodes || 0);
+  const episodesNum = Number(aniMeta?.episodes || activeAnime?.episodes || activeAnime?.totalEpisodes || 0);
   const durationMins = Number(aniMeta?.duration || activeAnime?.duration || 0);
-  let formatPillLabel = fmtLabel;
-  if (String(rawFmt).toUpperCase() === 'MOVIE' && durationMins > 0) {
-    const h = Math.floor(durationMins / 60);
-    const m = durationMins % 60;
-    const durText = h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${durationMins}m`;
-    formatPillLabel = fmtLabel ? `${fmtLabel} • ${durText}` : durText;
+  const releaseShort = formatPremiumReleaseShort(aniMeta?.startDate || activeAnime?.startDate, aniMeta?.seasonYear || activeAnime?.seasonYear);
+
+  let pill2Text = 'Ongoing';
+  if (isMovie) {
+    if (durationMins >= 60) {
+      const h = Math.floor(durationMins / 60);
+      const m = durationMins % 60;
+      pill2Text = m > 0 ? `${h}h ${m}m` : `${h}h`;
+    } else if (durationMins > 0) {
+      pill2Text = `${durationMins} min`;
+    } else {
+      pill2Text = 'Feature Film';
+    }
   } else if (episodesNum > 0) {
-    formatPillLabel = fmtLabel ? `${fmtLabel} • ${episodesNum} eps` : `${episodesNum} eps`;
+    pill2Text = `${episodesNum} Episode${episodesNum === 1 ? '' : 's'}`;
+  } else if (releaseShort) {
+    pill2Text = releaseShort;
   }
 
-  const statusPillLabel = formatDiscordCardStatusLabel(aniMeta?.status || activeAnime?.status || '');
+  let pill3Text = releaseShort || '24 min/ep';
+  if (!isMovie && durationMins > 0) {
+    pill3Text = `${durationMins} min/ep`;
+  } else if (isMovie && releaseShort) {
+    pill3Text = releaseShort;
+  }
+
+  const rawStatus = String(aniMeta?.status || activeAnime?.status || 'FINISHED').trim().toUpperCase();
+  const statusMap = {
+    FINISHED: 'Finished',
+    RELEASING: 'Airing',
+    NOT_YET_RELEASED: 'Upcoming',
+    CANCELLED: 'Cancelled',
+    HIATUS: 'Hiatus'
+  };
+  const statusText = statusMap[rawStatus] || 'Finished';
+
   const genres = (
     (Array.isArray(aniMeta?.genres) && aniMeta.genres.length ? aniMeta.genres : null) ||
     (Array.isArray(grp.genres) && grp.genres.length ? grp.genres : null) ||
@@ -4308,43 +4475,15 @@ async function renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta = null,
     .filter(Boolean)
     .slice(0, 4);
 
-  const synopsis = stripHtmlForCanvas(
+  const rawSynopsis = stripHtmlForCanvas(
     aniMeta?.description || activeAnime?.description || state.detailAnime?.description || ''
   );
-
   const rawLeadNote = String(lead.review_notes || '').trim();
-  const hasQuoteBox = Boolean(rawLeadNote || userScore10 > 0);
-  const starsNum = userScore10 > 0 ? rating10ToStars(userScore10) || 0 : 0;
-  const leadText =
-    rawLeadNote.length > 0
-      ? `“${rawLeadNote}”`
-      : starsNum > 0
-      ? `${lead.username || 'Member'} rated this ${starsNum.toFixed(1)} ★`
-      : '';
+  const aboutText =
+    rawSynopsis ||
+    (rawLeadNote ? `“${rawLeadNote}”` : `Discover ${mainTitle} and track episodes, ratings, and community notes on Anime Universe.`);
 
-  const leadDecId = resolveAuthorEffectiveDecorationId(lead.user_id, lead.comment_decoration_id);
-  const displayMode = getCommentDecorationDisplayMode();
-  const leadDec = displayMode === 'CLASSIC' ? null : getCommentDecorationPreset(leadDecId);
-  const leadPalette = leadDec ? deriveCommentDecorationCloudPalette(leadDec.id) : null;
-  const leadOrient = leadDec ? resolveCommentDecorationOrientation(lead.user_id, state.session?.userId) : null;
-
-  const visibleContributors = reviews.slice(0, 3).map((r) => {
-    const isOwnRev = Boolean(state.session?.userId && r.user_id === state.session.userId);
-    const cachedP =
-      typeof DiscussionRealtimeManager !== 'undefined' && r.user_id
-        ? DiscussionRealtimeManager.profileCache.get(r.user_id)
-        : null;
-    const resolvedAvKey = isOwnRev
-      ? (state.profile.avatarKey || cachedP?.avatar_key || r.avatar_key || 'avatar_1')
-      : (cachedP?.avatar_key || r.avatar_key || 'avatar_1');
-    return {
-      username: r.username || 'Member',
-      avatarPreset: getAvatarPreset(resolvedAvKey, r.avatar_url || ''),
-      framePreset: getAvatarFramePreset(resolvedAvKey, r.avatar_url || '')
-    };
-  });
-
-  // Resolve and preload poster + decoration + contributor avatars/frames
+  // Preload poster + banner in parallel with guaranteed CORS-free chain
   const posterOpts = { animeId: grp.anime_id, animeTitle: mainTitle };
   let resolvedPosterUrl = String(
     grp.anime_cover_image ||
@@ -4353,20 +4492,21 @@ async function renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta = null,
     activeAnime?.coverImage ||
     ''
   ).trim();
+  let resolvedBannerUrl = String(aniMeta?.bannerImage || activeAnime?.bannerImage || '').trim();
+
   if (!resolvedPosterUrl && (grp.anime_id || mainTitle)) {
     const meta = aniMeta || (await fetchAnimeMetaForTemplate(grp.anime_id, mainTitle));
     resolvedPosterUrl = String(
       meta?.coverImage?.extraLarge || meta?.coverImage?.large || meta?.coverImage?.medium || ''
     ).trim();
+    if (!resolvedBannerUrl && meta?.bannerImage) {
+      resolvedBannerUrl = String(meta.bannerImage).trim();
+    }
   }
 
-  let [posterImg, decArtworkImg, ...contributorImgs] = await Promise.all([
+  let [posterImg, bannerImg] = await Promise.all([
     loadCanvasSafeImage(resolvedPosterUrl, posterOpts),
-    leadDec && displayMode === 'FULL' ? loadCanvasSafeImage(leadDec.img) : Promise.resolve(null),
-    ...visibleContributors.flatMap((c) => [
-      loadCanvasSafeImage(c.avatarPreset?.img),
-      c.framePreset ? loadCanvasSafeImage(c.framePreset.img) : Promise.resolve(null)
-    ])
+    resolvedBannerUrl ? loadCanvasSafeImage(resolvedBannerUrl, { animeId: 0 }) : Promise.resolve(null)
   ]);
 
   if (!posterImg && (grp.anime_id || mainTitle)) {
@@ -4377,382 +4517,616 @@ async function renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta = null,
     if (freshCover && freshCover !== resolvedPosterUrl) {
       posterImg = await loadCanvasSafeImage(freshCover, posterOpts);
     }
+    if (!bannerImg && freshMeta?.bannerImage) {
+      bannerImg = await loadCanvasSafeImage(String(freshMeta.bannerImage).trim(), { animeId: 0 });
+    }
   }
 
-  // Layout measurements
-  const width = 560;
-  const centerX = width / 2;
-  const padX = 28;
-  const contentW = width - padX * 2;
-  const posterW = 192;
-  const posterH = 276;
-
-  const measureCanvas = document.createElement('canvas');
-  const mCtx = measureCanvas.getContext('2d');
-
-  mCtx.font = '600 32px "Cormorant Garamond", Georgia, serif';
-  const titleLines = wrapCanvasTextLines(mCtx, mainTitle, contentW, 2);
-
-  mCtx.font = '400 14px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-  const synopsisLines = synopsis ? wrapCanvasTextLines(mCtx, synopsis, contentW - 12, 4) : [];
-
-  const quoteInnerW = width - padX * 2 - 32 - 15;
-  mCtx.font = 'italic 14.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-  const quoteLines = hasQuoteBox ? wrapCanvasTextLines(mCtx, leadText, quoteInnerW, 4) : [];
-
-  const metaPills = [];
-  if (scoreLabel) {
-    metaPills.push({
-      label: scoreLabel,
-      bg: `rgba(${accentRgb}, 0.16)`,
-      border: `rgba(${accentRgb}, 0.65)`,
-      color: accentPrimary,
-      font: '700 13px "Plus Jakarta Sans", sans-serif',
-      padX: 15
-    });
-  }
-  if (formatPillLabel) {
-    metaPills.push({
-      label: formatPillLabel,
-      bg: 'rgba(255, 255, 255, 0.06)',
-      border: 'rgba(255, 255, 255, 0.16)',
-      color: textSecondary,
-      font: '600 12.5px "Plus Jakarta Sans", sans-serif',
-      padX: 14
-    });
-  }
-  if (statusPillLabel) {
-    metaPills.push({
-      label: statusPillLabel,
-      bg: 'rgba(255, 255, 255, 0.06)',
-      border: 'rgba(255, 255, 255, 0.16)',
-      color: textSecondary,
-      font: '600 12.5px "Plus Jakarta Sans", sans-serif',
-      padX: 14
-    });
-  }
-
-  const genrePills = genres.map((g) => ({
-    label: g,
-    bg: `rgba(${accentRgb}, 0.08)`,
-    border: `rgba(${accentRgb}, 0.50)`,
-    color: textPrimary,
-    font: '600 12px "Plus Jakarta Sans", sans-serif',
-    padX: 13
-  }));
-
-  let cursorY = 30; // top padding
-  const posterY = cursorY;
-  cursorY += posterH + 22;
-
-  const titleY = cursorY;
-  cursorY += titleLines.length * 36 + (subtitle ? 22 : 6);
-
-  const metaRowY = metaPills.length ? cursorY + 8 : cursorY;
-  if (metaPills.length) cursorY = metaRowY + 32 + 10;
-
-  const genreRowY = genrePills.length ? cursorY : cursorY;
-  if (genrePills.length) cursorY = genreRowY + 28 + 16;
-
-  const synopsisY = synopsisLines.length ? cursorY + 2 : cursorY;
-  if (synopsisLines.length) cursorY = synopsisY + synopsisLines.length * 22 + 20;
-
-  const decBannerTopSpace = hasQuoteBox && leadDec && displayMode === 'FULL' ? 18 : 0;
-  const quoteTextH = hasQuoteBox ? Math.max(22, quoteLines.length * 22) : 0;
-  const quoteExtraH = hasQuoteBox && extraContributors > 0 ? 20 : 0;
-  const quoteBoxH = hasQuoteBox ? 28 + quoteTextH + quoteExtraH : 0;
-  const quoteBoxY = hasQuoteBox ? cursorY + decBannerTopSpace : cursorY;
-  if (hasQuoteBox) cursorY = quoteBoxY + quoteBoxH + 14;
-
-  const footerH = 34;
-  const footerY = cursorY;
-  const height = footerY + footerH + 22;
+  const width = 900;
+  const height = 820;
   const scale = 2;
-
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width * scale);
-  canvas.height = Math.round(height * scale);
+  canvas.width = width * scale;
+  canvas.height = height * scale;
   const ctx = canvas.getContext('2d');
   ctx.scale(scale, scale);
 
-  // 1. Base card rounded container + atmospheric blurred top backdrop
+  // 1. Base Twilight Obsidian Card & Atmospheric Banner Backdrop
   ctx.save();
-  drawRoundedRectPath(ctx, 1, 1, width - 2, height - 2, 28);
-  ctx.fillStyle = cardBg;
+  drawRoundedRectPath(ctx, 2, 2, width - 4, height - 4, 24);
+  ctx.fillStyle = '#110E1D';
   ctx.fill();
   ctx.clip();
 
-  if (posterImg) {
-    const backdropH = 340;
-    const imgW = posterImg.naturalWidth || posterImg.width || width;
-    const imgH = posterImg.naturalHeight || posterImg.height || backdropH;
-    const imgRatio = imgW / Math.max(1, imgH);
-    const boxRatio = width / backdropH;
-    let drawW = width;
-    let drawH = backdropH;
-    let drawX = 0;
-    let drawY = 0;
-    if (imgRatio > boxRatio) {
-      drawW = backdropH * imgRatio;
-      drawX = -(drawW - width) / 2;
+  const bgSource = bannerImg || posterImg;
+  if (bgSource) {
+    const bgH = 560;
+    const iw = bgSource.naturalWidth || bgSource.width || width;
+    const ih = bgSource.naturalHeight || bgSource.height || bgH;
+    const iRatio = iw / Math.max(1, ih);
+    const bRatio = width / bgH;
+    let dw = width;
+    let dh = bgH;
+    let dx = 0;
+    let dy = 0;
+    if (iRatio > bRatio) {
+      dw = bgH * iRatio;
+      dx = -(dw - width) / 2;
     } else {
-      drawH = width / imgRatio;
-      drawY = -(drawH - backdropH) / 2;
+      dh = width / iRatio;
+      dy = -(dh - bgH) / 3;
     }
     ctx.save();
-    ctx.globalAlpha = 0.24;
-    if ('filter' in ctx) ctx.filter = 'blur(20px) saturate(1.15)';
-    ctx.drawImage(posterImg, drawX - 24, drawY - 24, drawW + 48, drawH + 48);
+    ctx.globalAlpha = bannerImg ? 0.56 : 0.34;
+    if (!bannerImg && 'filter' in ctx) ctx.filter = 'blur(12px) saturate(1.18)';
+    ctx.drawImage(bgSource, dx, dy, dw, dh);
     ctx.restore();
-
-    const fade = ctx.createLinearGradient(0, 0, 0, backdropH + 20);
-    fade.addColorStop(0, 'rgba(13, 16, 24, 0.38)');
-    fade.addColorStop(0.65, 'rgba(13, 16, 24, 0.84)');
-    fade.addColorStop(1, cardBg);
-    ctx.fillStyle = fade;
-    ctx.fillRect(0, 0, width, backdropH + 24);
   }
+
+  // Deep indigo-violet atmospheric gradient wash (keeps right title & panels crisp)
+  const vGrad = ctx.createLinearGradient(0, 0, 0, height);
+  vGrad.addColorStop(0, 'rgba(26, 18, 48, 0.38)');
+  vGrad.addColorStop(0.45, 'rgba(20, 15, 38, 0.68)');
+  vGrad.addColorStop(0.68, 'rgba(17, 14, 29, 0.96)');
+  vGrad.addColorStop(1, '#110E1D');
+  ctx.fillStyle = vGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle horizontal purple shadow vignette from left-center
+  const hGrad = ctx.createLinearGradient(0, 0, width, 0);
+  hGrad.addColorStop(0, 'rgba(15, 11, 28, 0.78)');
+  hGrad.addColorStop(0.42, 'rgba(22, 16, 42, 0.42)');
+  hGrad.addColorStop(1, 'rgba(18, 14, 34, 0.58)');
+  ctx.fillStyle = hGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // Warm ambient golden glow near bottom-left footer & poster
+  const goldBloom = ctx.createRadialGradient(140, height - 40, 10, 140, height - 40, 320);
+  goldBloom.addColorStop(0, 'rgba(235, 178, 72, 0.22)');
+  goldBloom.addColorStop(1, 'rgba(235, 178, 72, 0)');
+  ctx.fillStyle = goldBloom;
+  ctx.fillRect(0, height - 340, 480, 340);
+
+  // Floating golden dust motes & sakura petals along the right margin
+  const motes = [
+    [430, 82, 2.2, 0.55], [760, 96, 1.8, 0.6], [854, 150, 2.4, 0.7],
+    [812, 232, 1.6, 0.5], [872, 320, 2.0, 0.65], [648, 520, 1.8, 0.45],
+    [186, 726, 2.2, 0.6], [790, 690, 2.0, 0.5]
+  ];
+  for (const [mx, my, mr, ma] of motes) {
+    ctx.save();
+    ctx.globalAlpha = ma;
+    ctx.fillStyle = '#FFE4A3';
+    ctx.beginPath();
+    ctx.arc(mx, my, mr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  drawSakuraPetal(ctx, 845, 424, 11, 0.45, 0.65);
+  drawSakuraPetal(ctx, 868, 496, 8, -0.5, 0.55);
+  drawSakuraPetal(ctx, 818, 536, 9, 0.9, 0.45);
   ctx.restore();
 
-  // Outer card border
-  drawRoundedRectPath(ctx, 1, 1, width - 2, height - 2, 28);
-  ctx.lineWidth = 1.25;
-  ctx.strokeStyle = borderSubtle;
+  // Outer card luminous gold-left -> amethyst-right border
+  const borderGrad = ctx.createLinearGradient(0, 0, width, height);
+  borderGrad.addColorStop(0, '#F8DC90');
+  borderGrad.addColorStop(0.28, '#D9A243');
+  borderGrad.addColorStop(0.65, '#6C54A8');
+  borderGrad.addColorStop(1, '#B388EB');
+  drawRoundedRectPath(ctx, 2, 2, width - 4, height - 4, 24);
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = borderGrad;
   ctx.stroke();
 
-  // Optional 18+ badge top-right
+  // Signature glowing left golden bar accent (matches example edge glow)
+  ctx.save();
+  const leftGlow = ctx.createLinearGradient(0, 20, 0, height - 20);
+  leftGlow.addColorStop(0, '#FFF1BE');
+  leftGlow.addColorStop(0.5, '#EAB651');
+  leftGlow.addColorStop(1, '#F6D78A');
+  ctx.shadowColor = 'rgba(255, 202, 102, 0.75)';
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = leftGlow;
+  drawRoundedRectPath(ctx, 1, 26, 4.5, height - 52, 999);
+  ctx.fill();
+  ctx.restore();
+
+  // 2. Top-Right Gold Crown Badge ("PREMIUM") + optional 18+ badge
+  const badgeW = 146;
+  const badgeH = 34;
+  const badgeX = width - 26 - badgeW;
+  const badgeY = 18;
+  ctx.save();
+  drawRoundedRectPath(ctx, badgeX, badgeY, badgeW, badgeH, 17);
+  const premBg = ctx.createLinearGradient(badgeX, badgeY, badgeX + badgeW, badgeY + badgeH);
+  premBg.addColorStop(0, 'rgba(28, 22, 42, 0.88)');
+  premBg.addColorStop(1, 'rgba(46, 34, 52, 0.88)');
+  ctx.fillStyle = premBg;
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = '#E8C068';
+  ctx.stroke();
+  drawCrownIcon(ctx, badgeX + 24, badgeY + badgeH / 2, 16, 12, '#F7D277');
+  ctx.font = '700 13.5px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#F7DF9C';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('PREMIUM', badgeX + 42, badgeY + badgeH / 2 + 0.5);
+  ctx.restore();
+
   if (grp.is_adult) {
-    const badgeW = 38;
-    const badgeH = 22;
-    const badgeX = width - padX - badgeW;
-    const badgeY = 22;
-    drawRoundedRectPath(ctx, badgeX, badgeY, badgeW, badgeH, 7);
-    ctx.fillStyle = 'rgba(229, 90, 107, 0.20)';
+    const aW = 42;
+    const aH = 30;
+    const aX = badgeX - aW - 10;
+    const aY = badgeY + 2;
+    drawRoundedRectPath(ctx, aX, aY, aW, aH, 15);
+    ctx.fillStyle = 'rgba(229, 90, 107, 0.22)';
     ctx.fill();
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.2;
     ctx.strokeStyle = '#E55A6B';
     ctx.stroke();
-    ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
-    ctx.fillStyle = '#E55A6B';
+    ctx.font = '800 11.5px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#FF7E8D';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('18+', badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
+    ctx.fillText('18+', aX + aW / 2, aY + aH / 2 + 0.5);
     ctx.textAlign = 'left';
   }
 
-  // 2. Centered Hero Poster with soft ambient elevation
-  const posterX = centerX - posterW / 2;
+  // 3. Left Hero Vertical Anime Poster with Luminous Gold Border & Outer Glow
+  const posterX = 28;
+  const posterY = 34;
+  const posterW = 326;
+  const posterH = 492;
+
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
-  ctx.shadowBlur = 28;
-  ctx.shadowOffsetY = 12;
-  drawRoundedRectPath(ctx, posterX, posterY, posterW, posterH, 20);
-  ctx.fillStyle = elevatedSurface;
+  ctx.shadowColor = 'rgba(255, 200, 104, 0.62)';
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 4;
+  drawRoundedRectPath(ctx, posterX, posterY, posterW, posterH, 18);
+  ctx.fillStyle = '#1B162C';
   ctx.fill();
   ctx.restore();
 
   ctx.save();
-  drawRoundedRectPath(ctx, posterX, posterY, posterW, posterH, 20);
+  drawRoundedRectPath(ctx, posterX, posterY, posterW, posterH, 18);
   ctx.clip();
   if (posterImg) {
     const imgW = posterImg.naturalWidth || posterImg.width || posterW;
     const imgH = posterImg.naturalHeight || posterImg.height || posterH;
     const imgRatio = imgW / Math.max(1, imgH);
     const boxRatio = posterW / posterH;
-    let drawW = posterW;
-    let drawH = posterH;
-    let drawX = posterX;
-    let drawY = posterY;
+    let dw = posterW;
+    let dh = posterH;
+    let dx = posterX;
+    let dy = posterY;
     if (imgRatio > boxRatio) {
-      drawW = posterH * imgRatio;
-      drawX = posterX - (drawW - posterW) / 2;
+      dw = posterH * imgRatio;
+      dx = posterX - (dw - posterW) / 2;
     } else {
-      drawH = posterW / imgRatio;
-      drawY = posterY - (drawH - posterH) / 2;
+      dh = posterW / imgRatio;
+      dy = posterY - (dh - posterH) / 2;
     }
-    ctx.drawImage(posterImg, drawX, drawY, drawW, drawH);
+    ctx.drawImage(posterImg, dx, dy, dw, dh);
   } else {
-    ctx.fillStyle = accentPrimary;
-    ctx.font = '700 38px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#F3CD79';
+    ctx.font = '700 48px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('★', centerX, posterY + posterH / 2);
+    ctx.fillText('★', posterX + posterW / 2, posterY + posterH / 2);
   }
   ctx.restore();
 
-  drawRoundedRectPath(ctx, posterX, posterY, posterW, posterH, 20);
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  const posterFrameGrad = ctx.createLinearGradient(posterX, posterY, posterX + posterW, posterY + posterH);
+  posterFrameGrad.addColorStop(0, '#FFF4CE');
+  posterFrameGrad.addColorStop(0.5, '#E9BC5D');
+  posterFrameGrad.addColorStop(1, '#BA802C');
+  drawRoundedRectPath(ctx, posterX, posterY, posterW, posterH, 18);
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = posterFrameGrad;
   ctx.stroke();
 
-  // 3. Centered Editorial Serif Title & Romaji Subtitle
-  ctx.font = '600 32px "Cormorant Garamond", Georgia, serif';
-  ctx.fillStyle = textPrimary;
+  // Tiny golden 4-point sparkle in upper-left of poster frame
+  ctx.save();
+  ctx.fillStyle = '#FFF4CE';
+  drawFourPointStar(ctx, posterX + 18, posterY + 20, 9, 2.4);
+  ctx.fill();
+  ctx.restore();
+
+  // 4. Right Column: Gold-Gradient Editorial Serif Title & Native Subtitle
+  const rightX = 382;
+  const rightW = width - rightX - 28; // 490
+  const rightCenterX = rightX + rightW / 2;
+
+  let titleFontSize = 50;
+  ctx.font = `700 ${titleFontSize}px "Cormorant Garamond", Georgia, serif`;
+  let titleLines = wrapCanvasTextLines(ctx, mainTitle, rightW - 8, 2);
+  if (titleLines.length > 1 && mainTitle.length > 26) {
+    titleFontSize = 42;
+    ctx.font = `700 ${titleFontSize}px "Cormorant Garamond", Georgia, serif`;
+    titleLines = wrapCanvasTextLines(ctx, mainTitle, rightW - 8, 2);
+  }
+  const titleLineH = Math.round(titleFontSize * 1.12);
+  const titleStartY = titleLines.length === 1 ? 112 : 94;
+
+  ctx.save();
+  ctx.font = `700 ${titleFontSize}px "Cormorant Garamond", Georgia, serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
+  ctx.shadowColor = 'rgba(8, 5, 18, 0.88)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 3;
+  const titleGrad = ctx.createLinearGradient(0, titleStartY, 0, titleStartY + titleLines.length * titleLineH);
+  titleGrad.addColorStop(0, '#FFF8DF');
+  titleGrad.addColorStop(0.5, '#F4D281');
+  titleGrad.addColorStop(1, '#C58E3C');
+  ctx.fillStyle = titleGrad;
   titleLines.forEach((line, idx) => {
-    ctx.fillText(line, centerX, titleY + idx * 36);
+    ctx.fillText(line, rightCenterX, titleStartY + idx * titleLineH);
   });
+  ctx.restore();
 
-  if (subtitle) {
-    ctx.font = '500 13.5px "Plus Jakarta Sans", sans-serif';
-    ctx.fillStyle = textMuted;
-    ctx.fillText(subtitle.length > 52 ? `${subtitle.slice(0, 51)}…` : subtitle, centerX, titleY + titleLines.length * 36 + 4);
-  }
-  ctx.textAlign = 'left';
+  // Subtitle with flanking golden rules (e.g. ──── 進撃の巨人 ────)
+  let cursorY = titleStartY + titleLines.length * titleLineH + 14;
+  if (nativeSub) {
+    const cleanSub = nativeSub.length > 34 ? `${nativeSub.slice(0, 33)}…` : nativeSub;
+    ctx.font = '500 21px "Plus Jakarta Sans", "Hiragino Sans", sans-serif';
+    const subW = ctx.measureText(cleanSub).width;
+    const ruleGap = 16;
+    const ruleLen = Math.max(24, Math.min(82, (rightW - subW - ruleGap * 2) / 2));
 
-  // 4. Centered Metadata Pills Row (Rating, Format/Episodes, Status)
-  if (metaPills.length) {
-    drawCenteredCanvasPillRow(ctx, metaPills, centerX, metaRowY, contentW, 31, 9);
-  }
+    const leftRule = ctx.createLinearGradient(rightCenterX - subW / 2 - ruleGap - ruleLen, 0, rightCenterX - subW / 2 - ruleGap, 0);
+    leftRule.addColorStop(0, 'rgba(232, 192, 104, 0)');
+    leftRule.addColorStop(1, 'rgba(232, 192, 104, 0.85)');
+    ctx.strokeStyle = leftRule;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(rightCenterX - subW / 2 - ruleGap - ruleLen, cursorY + 11);
+    ctx.lineTo(rightCenterX - subW / 2 - ruleGap, cursorY + 11);
+    ctx.stroke();
 
-  // 5. Centered Genre Pills Row
-  if (genrePills.length) {
-    drawCenteredCanvasPillRow(ctx, genrePills, centerX, genreRowY, contentW, 27, 8);
-  }
+    const rightRule = ctx.createLinearGradient(rightCenterX + subW / 2 + ruleGap, 0, rightCenterX + subW / 2 + ruleGap + ruleLen, 0);
+    rightRule.addColorStop(0, 'rgba(232, 192, 104, 0.85)');
+    rightRule.addColorStop(1, 'rgba(232, 192, 104, 0)');
+    ctx.strokeStyle = rightRule;
+    ctx.beginPath();
+    ctx.moveTo(rightCenterX + subW / 2 + ruleGap, cursorY + 11);
+    ctx.lineTo(rightCenterX + subW / 2 + ruleGap + ruleLen, cursorY + 11);
+    ctx.stroke();
 
-  // 6. Centered Synopsis Paragraph
-  if (synopsisLines.length) {
-    ctx.font = '400 14px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillStyle = textSecondary;
+    ctx.fillStyle = '#E8DFD0';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    synopsisLines.forEach((line, idx) => {
-      ctx.fillText(line, centerX, synopsisY + idx * 22);
-    });
+    ctx.fillText(cleanSub, rightCenterX, cursorY);
     ctx.textAlign = 'left';
+    cursorY += 48;
+  } else {
+    cursorY += 22;
   }
 
-  // 7. Reviewer's Decorated Quote Box (preserves Comment Decoration artwork & cloud palette)
-  if (hasQuoteBox) {
-    const quoteBoxX = padX;
-    const quoteBoxW = width - padX * 2;
-    drawRoundedRectPath(ctx, quoteBoxX, quoteBoxY, quoteBoxW, quoteBoxH, 16);
-    if (leadPalette) {
-      const grad = ctx.createLinearGradient(quoteBoxX, quoteBoxY, quoteBoxX + quoteBoxW, quoteBoxY + quoteBoxH);
-      grad.addColorStop(0, leadPalette.bgStart);
-      grad.addColorStop(1, leadPalette.bgEnd);
-      ctx.fillStyle = grad;
-      ctx.fill();
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = leadPalette.border;
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = elevatedSurface;
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = borderSubtle;
-      ctx.stroke();
-    }
+  // 5. Right Column: 2x2 Frosted Glass Metadata Grid
+  const gridY = Math.max(256, cursorY);
+  const pillH = 54;
+  const colGap = 18;
+  const rowGap = 16;
+  const pillW = Math.floor((rightW - colGap) / 2);
 
-    if (decArtworkImg && leadDec && displayMode === 'FULL') {
-      const targetH = 38;
-      const aspect = (decArtworkImg.naturalWidth || decArtworkImg.width) / Math.max(1, decArtworkImg.naturalHeight || decArtworkImg.height);
-      const targetW = Math.min(186, targetH * aspect);
-      const isRight = Boolean(leadOrient?.isAuthorViewing);
-      const artX = isRight ? quoteBoxX + quoteBoxW - targetW - 10 : quoteBoxX + 10;
-      const artY = quoteBoxY - 21;
-      ctx.save();
-      if (leadOrient?.mirrored) {
-        ctx.translate(artX + targetW / 2, artY + targetH / 2);
-        ctx.scale(-1, 1);
-        ctx.drawImage(decArtworkImg, -targetW / 2, -targetH / 2, targetW, targetH);
-      } else {
-        ctx.drawImage(decArtworkImg, artX, artY, targetW, targetH);
-      }
-      ctx.restore();
-    }
+  const metaItems = [
+    { icon: 'tv', label: formatText, col: 0, row: 0 },
+    { icon: 'play', label: pill2Text, col: 1, row: 0 },
+    { icon: 'clock', label: pill3Text, col: 0, row: 1 },
+    { icon: rawStatus === 'FINISHED' ? 'status_finished' : 'status_other', label: statusText, col: 1, row: 1 }
+  ];
 
-    const barX = quoteBoxX + 16;
-    const barY = quoteBoxY + 14;
-    const barH = quoteBoxH - 28;
-    drawRoundedRectPath(ctx, barX, barY, 3, barH, 999);
-    ctx.fillStyle = leadPalette ? leadPalette.quoteBorder : accentPrimary;
+  for (const item of metaItems) {
+    const px = rightX + item.col * (pillW + colGap);
+    const py = gridY + item.row * (pillH + rowGap);
+    drawRoundedRectPath(ctx, px, py, pillW, pillH, 14);
+    ctx.fillStyle = 'rgba(26, 22, 48, 0.72)';
     ctx.fill();
+    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = 'rgba(155, 134, 218, 0.28)';
+    ctx.stroke();
 
-    const textStartX = barX + 15;
-    ctx.font = 'italic 14.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillStyle = leadPalette ? leadPalette.textPrimary : textPrimary;
-    ctx.textBaseline = 'top';
-    quoteLines.forEach((line, idx) => {
-      ctx.fillText(line, textStartX, quoteBoxY + 14 + idx * 22);
-    });
-
-    if (extraContributors > 0) {
-      ctx.font = '600 11.5px "Plus Jakarta Sans", sans-serif';
-      ctx.fillStyle = leadPalette ? leadPalette.accentText : accentPrimary;
-      ctx.fillText(
-        `+${extraContributors} more member note${extraContributors > 1 ? 's' : ''} & rating${extraContributors > 1 ? 's' : ''} inside`,
-        textStartX,
-        quoteBoxY + 14 + quoteTextH + 4
-      );
+    drawMetaPillIcon(ctx, item.icon, px + 28, py + pillH / 2);
+    ctx.font = '600 18px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#F5F4FA';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const maxLabelW = pillW - 58;
+    let lbl = item.label;
+    while (lbl.length > 3 && ctx.measureText(lbl).width > maxLabelW) {
+      lbl = `${lbl.slice(0, -2)}…`;
     }
+    ctx.fillText(lbl, px + 50, py + pillH / 2 + 0.5);
   }
 
-  // 8. Attribution Footer (Avatar + Frame, Username, Date)
-  const avatarCenterY = footerY + footerH / 2;
-  const avatarSize = 28;
-  let avatarCursorX = padX;
-
-  visibleContributors.forEach((c, idx) => {
-    const aImg = contributorImgs[idx * 2];
-    const fImg = contributorImgs[idx * 2 + 1];
-    const stepX = idx === 0 ? 0 : c.framePreset ? 24 : 22;
-    if (idx > 0) avatarCursorX += stepX;
-    const cx = avatarCursorX + avatarSize / 2;
-
-    ctx.save();
+  // Subtle vertical separators between the two columns on each row
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.lineWidth = 1;
+  for (let r = 0; r < 2; r++) {
+    const sx = rightX + pillW + colGap / 2;
+    const sy = gridY + r * (pillH + rowGap) + 12;
     ctx.beginPath();
-    ctx.arc(cx, avatarCenterY, avatarSize / 2, 0, Math.PI * 2);
-    ctx.closePath();
-    ctx.fillStyle = c.avatarPreset?.c1 || '#334155';
-    ctx.fill();
-    ctx.clip();
-    if (aImg) {
-      ctx.drawImage(aImg, cx - avatarSize / 2, avatarCenterY - avatarSize / 2, avatarSize, avatarSize);
-    } else {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(c.username || 'M').charAt(0).toUpperCase(), cx, avatarCenterY);
-    }
-    ctx.restore();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx, sy + pillH - 24);
+    ctx.stroke();
+  }
 
-    if (!c.framePreset) {
-      ctx.beginPath();
-      ctx.arc(cx, avatarCenterY, avatarSize / 2 + 0.75, 0, Math.PI * 2);
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = cardBg;
-      ctx.stroke();
-    } else if (fImg) {
-      const frameDrawSize = Math.round(avatarSize * 1.34);
-      ctx.drawImage(fImg, cx - frameDrawSize / 2, avatarCenterY - frameDrawSize / 2, frameDrawSize, frameDrawSize);
-    }
-  });
-
-  const nameX = avatarCursorX + avatarSize + 10;
-  const contributorLabel = `${lead.username || 'Member'}${extraContributors > 0 ? ` +${extraContributors}` : ''}`;
-  ctx.font = '500 13.5px "Plus Jakarta Sans", sans-serif';
-  ctx.fillStyle = textSecondary;
+  // 6. Right Column: "✦ GENRES" Header & Violet Glass Genre Pills
+  const genresY = gridY + pillH * 2 + rowGap + 28;
+  ctx.save();
+  ctx.fillStyle = '#F4CD78';
+  drawFourPointStar(ctx, rightX + 9, genresY + 9, 8.5, 2.3);
+  ctx.fill();
+  ctx.font = '700 15px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#F2CA74';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(contributorLabel, nameX, avatarCenterY);
+  ctx.fillText('GENRES', rightX + 24, genresY + 9.5);
+  ctx.restore();
 
-  const dateStr = formatReviewDate(grp.latest_updated_at);
-  if (dateStr) {
-    ctx.font = '400 12.5px "Plus Jakarta Sans", sans-serif';
-    ctx.fillStyle = textMuted;
-    ctx.textAlign = 'right';
+  const genreList = genres.length ? genres : ['Anime'];
+  let gx = rightX;
+  const gy = genresY + 28;
+  const gpH = 38;
+  for (const g of genreList) {
+    ctx.font = '600 15.5px "Plus Jakarta Sans", sans-serif';
+    const tw = ctx.measureText(g).width;
+    const gw = Math.ceil(tw + 34);
+    if (gx + gw > rightX + rightW + 4) break;
+    drawRoundedRectPath(ctx, gx, gy, gw, gpH, 19);
+    const gpGrad = ctx.createLinearGradient(gx, gy, gx, gy + gpH);
+    gpGrad.addColorStop(0, 'rgba(92, 68, 162, 0.52)');
+    gpGrad.addColorStop(1, 'rgba(56, 42, 108, 0.58)');
+    ctx.fillStyle = gpGrad;
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(164, 138, 240, 0.52)';
+    ctx.stroke();
+    ctx.fillStyle = '#F6F4FF';
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(dateStr, width - padX, avatarCenterY);
-    ctx.textAlign = 'left';
+    ctx.fillText(g, gx + gw / 2, gy + gpH / 2 + 0.5);
+    gx += gw + 10;
   }
+  ctx.textAlign = 'left';
+
+  // 7. Bottom Two-Column Frosted Glass Panels (ABOUT THIS ANIME | WATCH TRAILER)
+  const panelsY = 552;
+  const panelsH = 158;
+  const leftPanelX = 28;
+  const leftPanelW = 446;
+  const rightPanelX = leftPanelX + leftPanelW + 18;
+  const rightPanelW = width - rightPanelX - 28; // 380
+
+  // Left Panel: ABOUT THIS ANIME
+  drawRoundedRectPath(ctx, leftPanelX, panelsY, leftPanelW, panelsH, 18);
+  const panelBg = ctx.createLinearGradient(leftPanelX, panelsY, leftPanelX, panelsY + panelsH);
+  panelBg.addColorStop(0, 'rgba(30, 24, 54, 0.80)');
+  panelBg.addColorStop(1, 'rgba(20, 16, 38, 0.88)');
+  ctx.fillStyle = panelBg;
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = 'rgba(154, 128, 224, 0.30)';
+  ctx.stroke();
+
+  // Purple circle "i" icon + gold "ABOUT THIS ANIME"
+  const infoCx = leftPanelX + 30;
+  const infoCy = panelsY + 32;
+  ctx.fillStyle = '#7E57C2';
+  ctx.beginPath();
+  ctx.arc(infoCx, infoCy, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '700 14px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('i', infoCx, infoCy + 0.5);
+
+  ctx.textAlign = 'left';
+  ctx.font = '700 16.5px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#F2CC79';
+  ctx.fillText('ABOUT THIS ANIME', leftPanelX + 52, infoCy + 0.5);
+
+  // Subtle golden underline
+  const aboutRule = ctx.createLinearGradient(leftPanelX + 20, 0, leftPanelX + leftPanelW - 24, 0);
+  aboutRule.addColorStop(0, 'rgba(232, 192, 104, 0.55)');
+  aboutRule.addColorStop(0.65, 'rgba(232, 192, 104, 0.20)');
+  aboutRule.addColorStop(1, 'rgba(232, 192, 104, 0)');
+  ctx.strokeStyle = aboutRule;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(leftPanelX + 20, panelsY + 54);
+  ctx.lineTo(leftPanelX + leftPanelW - 24, panelsY + 54);
+  ctx.stroke();
+
+  // Vertical purple bar + wrapped synopsis
+  drawRoundedRectPath(ctx, leftPanelX + 22, panelsY + 68, 3.5, 68, 999);
+  ctx.fillStyle = '#9B7EEB';
+  ctx.fill();
+
+  ctx.font = '400 15.5px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#E9E6F5';
+  ctx.textBaseline = 'top';
+  const aboutLines = wrapCanvasTextLines(ctx, aboutText, leftPanelW - 56, 3);
+  aboutLines.forEach((line, idx) => {
+    ctx.fillText(line, leftPanelX + 36, panelsY + 68 + idx * 24);
+  });
+
+  // Right Panel: WATCH TRAILER
+  drawRoundedRectPath(ctx, rightPanelX, panelsY, rightPanelW, panelsH, 18);
+  ctx.fillStyle = panelBg;
+  ctx.fill();
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = 'rgba(154, 128, 224, 0.30)';
+  ctx.stroke();
+
+  // Glowing golden circle play button + bold gold WATCH TRAILER
+  const playCx = rightPanelX + 42;
+  const playCy = panelsY + 46;
+  ctx.save();
+  ctx.shadowColor = 'rgba(246, 200, 102, 0.65)';
+  ctx.shadowBlur = 14;
+  const playBtnGrad = ctx.createLinearGradient(playCx - 20, playCy - 20, playCx + 20, playCy + 20);
+  playBtnGrad.addColorStop(0, '#FFF1BE');
+  playBtnGrad.addColorStop(0.5, '#E9B957');
+  playBtnGrad.addColorStop(1, '#BA802C');
+  ctx.fillStyle = playBtnGrad;
+  ctx.beginPath();
+  ctx.arc(playCx, playCy, 20, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = '#181326';
+  ctx.beginPath();
+  ctx.moveTo(playCx - 5, playCy - 8);
+  ctx.lineTo(playCx + 9, playCy);
+  ctx.lineTo(playCx - 5, playCy + 8);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.font = '700 20px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#F5D383';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('WATCH TRAILER', rightPanelX + 76, playCy + 1);
+
+  // Mid horizontal divider inside Watch Trailer panel
+  ctx.strokeStyle = 'rgba(180, 160, 232, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(rightPanelX + 20, panelsY + 84);
+  ctx.lineTo(rightPanelX + rightPanelW - 20, panelsY + 84);
+  ctx.stroke();
+
+  // Lower row: Red YouTube icon + "[Title] – Official Trailer" + chevron ">"
+  const ytX = rightPanelX + 24;
+  const ytY = panelsY + 106;
+  const ytW = 34;
+  const ytH = 24;
+  drawRoundedRectPath(ctx, ytX, ytY, ytW, ytH, 7);
+  ctx.fillStyle = '#E52D27';
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.moveTo(ytX + 13, ytY + 6.5);
+  ctx.lineTo(ytX + 23, ytY + 12);
+  ctx.lineTo(ytX + 13, ytY + 17.5);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.font = '600 15.5px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#F4F2FA';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const trailerTitleRaw = `${mainTitle} – Official Trailer`;
+  const maxTrW = rightPanelW - 102;
+  let trailerLabel = trailerTitleRaw;
+  while (trailerLabel.length > 6 && ctx.measureText(trailerLabel).width > maxTrW) {
+    trailerLabel = `${trailerLabel.slice(0, -2)}…`;
+  }
+  ctx.fillText(trailerLabel, ytX + ytW + 14, ytY + ytH / 2 + 0.5);
+
+  // Right chevron ">"
+  const chevX = rightPanelX + rightPanelW - 24;
+  const chevY = ytY + ytH / 2;
+  ctx.strokeStyle = '#C9C4DC';
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(chevX - 5, chevY - 6);
+  ctx.lineTo(chevX + 2, chevY);
+  ctx.lineTo(chevX - 5, chevY + 6);
+  ctx.stroke();
+
+  // 8. Bottom Gold-Bordered Attribution Footer Bar
+  const footX = 28;
+  const footY = 732;
+  const footW = width - 56;
+  const footH = 58;
+  const footMidY = footY + footH / 2;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(236, 184, 78, 0.32)';
+  ctx.shadowBlur = 16;
+  drawRoundedRectPath(ctx, footX, footY, footW, footH, 15);
+  const footBg = ctx.createLinearGradient(footX, footY, footX + footW, footY);
+  footBg.addColorStop(0, 'rgba(54, 38, 56, 0.90)');
+  footBg.addColorStop(0.55, 'rgba(30, 22, 46, 0.92)');
+  footBg.addColorStop(1, 'rgba(38, 28, 56, 0.92)');
+  ctx.fillStyle = footBg;
+  ctx.fill();
+  ctx.restore();
+
+  const footBorder = ctx.createLinearGradient(footX, footY, footX + footW, footY);
+  footBorder.addColorStop(0, '#F7D88A');
+  footBorder.addColorStop(0.55, '#CFA049');
+  footBorder.addColorStop(1, '#9E74C9');
+  drawRoundedRectPath(ctx, footX, footY, footW, footH, 15);
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = footBorder;
+  ctx.stroke();
+
+  // Left 4-point golden star + "Shared from Anime Universe  |  animeuniverse.pages.dev ↗"
+  ctx.save();
+  ctx.fillStyle = '#FFE39C';
+  drawFourPointStar(ctx, footX + 30, footMidY, 12, 3.2);
+  ctx.fill();
+  ctx.restore();
+
+  let fx = footX + 52;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+
+  ctx.font = '500 17px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#DDD7EA';
+  ctx.fillText('Shared from ', fx, footMidY + 0.5);
+  fx += ctx.measureText('Shared from ').width;
+
+  ctx.font = 'italic 700 19.5px "Cormorant Garamond", Georgia, serif';
+  ctx.fillStyle = '#F7D686';
+  ctx.fillText('Anime Universe', fx, footMidY + 0.5);
+  fx += ctx.measureText('Anime Universe').width + 18;
+
+  ctx.strokeStyle = 'rgba(240, 210, 140, 0.35)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(fx, footMidY - 12);
+  ctx.lineTo(fx, footMidY + 12);
+  ctx.stroke();
+  fx += 18;
+
+  ctx.font = '500 16px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#E8DFD2';
+  const siteLabel = 'animeuniverse.pages.dev';
+  ctx.fillText(siteLabel, fx, footMidY + 0.5);
+  fx += ctx.measureText(siteLabel).width + 10;
+
+  // Tiny external-link square + arrow icon
+  ctx.save();
+  ctx.strokeStyle = '#E6C275';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(fx, footMidY - 6, 11, 11);
+  ctx.beginPath();
+  ctx.moveTo(fx + 5, footMidY - 1);
+  ctx.lineTo(fx + 12, footMidY - 8);
+  ctx.moveTo(fx + 7, footMidY - 8);
+  ctx.lineTo(fx + 12, footMidY - 8);
+  ctx.lineTo(fx + 12, footMidY - 3);
+  ctx.stroke();
+  ctx.restore();
+
+  // Delicate sakura blossom accents tucked into the bottom-right corner
+  drawSakuraBlossom(ctx, width - 54, height - 30, 18, 0.86);
+  drawSakuraBlossom(ctx, width - 24, height - 56, 13, 0.78);
+  drawSakuraPetal(ctx, width - 86, height - 22, 7.5, -0.35, 0.75);
 
   return await new Promise((resolve, reject) => {
     canvas.toBlob((b) => {
       if (b) resolve(b);
-      else reject(new Error('Failed to export Discord recommendation template PNG.'));
+      else reject(new Error('Failed to export Anime Universe template PNG.'));
     }, 'image/png');
   });
 }
@@ -4777,8 +5151,13 @@ async function shareCommunityTemplate(animeId, options = {}) {
       showToast('Template data not found.', true);
       return;
     }
-    showToast('Preparing community template...');
-    const pngBlob = await renderCommunityTemplateToPngBlob(grp);
+    showToast('Preparing share template...');
+    const aid = Number(grp.anime_id || animeId || 0);
+    const detailMatch = state.detailAnime && Number(state.detailAnime.animeId) === aid ? state.detailAnime : null;
+    const vaultMatch = (state.vault || []).find((v) => Number(v.animeId) === aid) || null;
+    const fallbackAnime = detailMatch || options.animeFallback || vaultMatch || null;
+    const aniMeta = await fetchAnimeMetaForTemplate(aid, grp.anime_title || fallbackAnime?.titleEnglish || fallbackAnime?.title || '');
+    const pngBlob = await renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta, fallbackAnime);
     const safeSlug =
       String(grp.anime_title || `anime-${grp.anime_id}`)
         .toLowerCase()
