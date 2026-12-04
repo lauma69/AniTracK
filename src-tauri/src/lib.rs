@@ -981,6 +981,102 @@ fn start_desktop_notification_poller(app: AppHandle) {
     });
 }
 
+fn decode_base64_standard(input: &str) -> Result<Vec<u8>, String> {
+    let mut cleaned = Vec::with_capacity(input.len());
+    for b in input.bytes() {
+        if !b.is_ascii_whitespace() {
+            cleaned.push(b);
+        }
+    }
+    if cleaned.is_empty() || cleaned.len() % 4 != 0 {
+        return Err("Invalid base64 image payload.".to_string());
+    }
+    let mut out = Vec::with_capacity((cleaned.len() / 4) * 3);
+    let decode_val = |c: u8| -> Option<u8> {
+        match c {
+            b'A'..=b'Z' => Some(c - b'A'),
+            b'a'..=b'z' => Some(c - b'a' + 26),
+            b'0'..=b'9' => Some(c - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    for chunk in cleaned.chunks_exact(4) {
+        let v0 = decode_val(chunk[0]).ok_or_else(|| "Invalid base64 character.".to_string())?;
+        let v1 = decode_val(chunk[1]).ok_or_else(|| "Invalid base64 character.".to_string())?;
+        out.push((v0 << 2) | (v1 >> 4));
+        if chunk[2] != b'=' {
+            let v2 = decode_val(chunk[2]).ok_or_else(|| "Invalid base64 character.".to_string())?;
+            out.push((v1 << 4) | (v2 >> 2));
+            if chunk[3] != b'=' {
+                let v3 = decode_val(chunk[3]).ok_or_else(|| "Invalid base64 character.".to_string())?;
+                out.push((v2 << 6) | v3);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn sanitize_png_filename(raw: &str) -> String {
+    let filtered: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_' || *c == '.')
+        .collect();
+    let trimmed = filtered.trim_matches('.').trim();
+    let stem = trimmed.strip_suffix(".png").unwrap_or(trimmed);
+    let safe_stem = if stem.is_empty() {
+        "anime-universe-template"
+    } else {
+        &stem[..stem.len().min(64)]
+    };
+    format!("{safe_stem}.png")
+}
+
+#[tauri::command]
+fn save_shared_template_png(
+    app: AppHandle,
+    file_name: String,
+    base64_png: String,
+) -> Result<String, String> {
+    let stripped = base64_png
+        .trim()
+        .strip_prefix("data:image/png;base64,")
+        .unwrap_or(base64_png.trim());
+    let bytes = decode_base64_standard(stripped)?;
+    if bytes.len() < 64
+        || bytes[0] != 0x89
+        || bytes[1] != 0x50
+        || bytes[2] != 0x4E
+        || bytes[3] != 0x47
+    {
+        return Err("Rendered template is not a valid PNG image.".to_string());
+    }
+
+    let safe_name = sanitize_png_filename(&file_name);
+    let base_dir: PathBuf = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .unwrap_or_else(|_| std::env::temp_dir());
+    let _ = fs::create_dir_all(&base_dir);
+
+    let mut target_path = base_dir.join(&safe_name);
+    if target_path.exists() {
+        let stem = safe_name.strip_suffix(".png").unwrap_or("template");
+        for idx in 1..=99 {
+            let candidate = base_dir.join(format!("{stem}-{idx}.png"));
+            if !candidate.exists() {
+                target_path = candidate;
+                break;
+            }
+        }
+    }
+
+    fs::write(&target_path, &bytes).map_err(|e| format!("Failed to save template PNG: {e}"))?;
+    Ok(target_path.to_string_lossy().to_string())
+}
+
 #[cfg(desktop)]
 fn setup_desktop_tray_and_autostart(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     use tauri::menu::{Menu, MenuItem};
@@ -1057,7 +1153,8 @@ pub fn run() {
             sync_local_notification_preferences,
             open_os_notification_settings,
             consume_pending_notification_click,
-            send_native_notification
+            send_native_notification,
+            save_shared_template_png
         ])
         .setup(|app| {
             let _ = get_or_create_persistent_device_id(app.handle());

@@ -7302,7 +7302,8 @@ svg {
 }
 
 /* Community Review Card Decoration Banner & Cloud */
-.community-comment-item.has-review-dec {
+.community-comment-item.has-review-dec,
+.review-quote-box.has-review-dec {
   position: relative;
   margin-top: 18px;
   padding-top: 18px;
@@ -7312,16 +7313,17 @@ svg {
     var(--dec-cloud-bg-start, color-mix(in srgb, var(--dec-accent, var(--accent-primary)) 20%, #181424)),
     var(--dec-cloud-bg-end, color-mix(in srgb, var(--dec-accent, var(--accent-primary)) 11%, #12101c))
   );
-  border-color: var(--dec-cloud-border, color-mix(in srgb, var(--dec-accent, var(--accent-primary)) 48%, var(--border-subtle)));
+  border: 1px solid var(--dec-cloud-border, color-mix(in srgb, var(--dec-accent, var(--accent-primary)) 48%, var(--border-subtle)));
   box-shadow:
     inset 0 1px 0 var(--dec-cloud-highlight, rgba(255, 255, 255, 0.12)),
     0 6px 18px var(--dec-cloud-shadow, rgba(0, 0, 0, 0.22));
   color: var(--dec-cloud-text, #f8fafc);
 }
 
-.community-comment-item.has-review-dec.is-minimal-review-dec {
-  margin-top: 12px;
-  padding-top: 16px;
+.community-comment-item.has-review-dec.is-minimal-review-dec,
+.review-quote-box.has-review-dec.is-minimal-review-dec {
+  margin-top: 4px;
+  padding-top: 14px;
 }
 
 .community-comment-item.has-review-dec .community-comment-author,

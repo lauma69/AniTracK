@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RateReview
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material3.DropdownMenu
@@ -213,6 +214,7 @@ fun CommunityScreen(
     val topAnimeItems by viewModel.topAnimeItems.collectAsState()
     val isTopAnimeLoading by viewModel.isTopAnimeLoading.collectAsState()
     val topAnimeError by viewModel.topAnimeError.collectAsState()
+    val decorationDisplayMode by viewModel.commentDecorationDisplayMode.collectAsState()
 
     val sectionKeys = remember { listOf("feed", "tagged", "random", "top") }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { sectionKeys.size })
@@ -1288,6 +1290,8 @@ fun CommunityScreen(
                                                 CommunityAnimeTemplateCard(
                                                     group = firstGroup,
                                                     unseenInfo = unseenInfo,
+                                                    viewerUserId = profile?.id,
+                                                    decorationDisplayMode = decorationDisplayMode,
                                                     onClick = {
                                                         if (unseenInfo != null) {
                                                             openTaggedAnimeTemplate(
@@ -1342,6 +1346,8 @@ fun CommunityScreen(
                                                         CommunityAnimeTemplateCard(
                                                             group = grp,
                                                             unseenInfo = unseenInfo,
+                                                            viewerUserId = profile?.id,
+                                                            decorationDisplayMode = decorationDisplayMode,
                                                             onClick = {
                                                                 if (unseenInfo != null) {
                                                                     openTaggedAnimeTemplate(
@@ -1470,7 +1476,9 @@ internal fun CommunityAnimeTemplateCard(
     onToggleLike: (() -> Unit)? = null,
     unseenInfo: UnseenDiscussionAnime? = null,
     initialMyRatingStars: Float = 0f,
-    onQuickRate: ((Float) -> Unit)? = null
+    onQuickRate: ((Float) -> Unit)? = null,
+    viewerUserId: String? = null,
+    decorationDisplayMode: com.example.model.CommentDecorationDisplayMode = com.example.model.CommentDecorationDisplayMode.FULL
 ) {
     val colors = AppTheme.colors
     val lead = group.leadReview
@@ -1485,6 +1493,10 @@ internal fun CommunityAnimeTemplateCard(
     }
     var quickRateTouched by remember(group.animeId) { mutableStateOf(false) }
     var isQuickSliderDragging by remember(group.animeId) { mutableStateOf(false) }
+    val leadCloudPalette = remember(lead.commentDecorationId, decorationDisplayMode) {
+        if (decorationDisplayMode == com.example.model.CommentDecorationDisplayMode.CLASSIC) null
+        else com.example.model.BuiltInCommentDecoration.deriveCloudPalette(lead.commentDecorationId)
+    }
 
     LaunchedEffect(showQuickRate, draftQuickStars, quickRateTouched, isQuickSliderDragging) {
         if (showQuickRate && quickRateTouched && !isQuickSliderDragging && onQuickRate != null) {
@@ -1500,10 +1512,10 @@ internal fun CommunityAnimeTemplateCard(
         onClick = onClick,
         modifier = Modifier.testTag("community_anime_card_${group.animeId}")
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -1639,10 +1651,16 @@ internal fun CommunityAnimeTemplateCard(
                 "Rated ${StarRatingUtils.formatStars(leadStars)}★ by ${lead.username}"
             }
 
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = colors.elevatedSurface.copy(alpha = if (colors.isDark) 0.55f else 0.72f),
-                modifier = Modifier
+            com.example.ui.widgets.DecoratedMessageBubble(
+                decorationId = lead.commentDecorationId,
+                authorUserId = lead.userId,
+                viewerUserId = viewerUserId,
+                bubbleShape = RoundedCornerShape(18.dp),
+                bubbleColor = colors.elevatedSurface.copy(alpha = if (colors.isDark) 0.55f else 0.72f),
+                defaultBorder = null,
+                displayMode = decorationDisplayMode,
+                modifier = Modifier.fillMaxWidth(),
+                bubbleModifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .clickable { onOpenComments() }
@@ -1663,7 +1681,10 @@ internal fun CommunityAnimeTemplateCard(
                                 .width(3.dp)
                                 .height(42.dp)
                                 .clip(CircleShape)
-                                .background(colors.accentPrimary.copy(alpha = 0.65f))
+                                .background(
+                                    leadCloudPalette?.quoteBorderColor
+                                        ?: colors.accentPrimary.copy(alpha = 0.65f)
+                                )
                         )
                         Text(
                             text = previewQuote,
@@ -1671,7 +1692,7 @@ internal fun CommunityAnimeTemplateCard(
                                 fontStyle = if (lead.reviewNotes.isNotBlank()) FontStyle.Italic else FontStyle.Normal,
                                 lineHeight = 20.sp
                             ),
-                            color = colors.textPrimary.copy(alpha = 0.90f),
+                            color = leadCloudPalette?.textColor ?: colors.textPrimary.copy(alpha = 0.90f),
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -1681,7 +1702,7 @@ internal fun CommunityAnimeTemplateCard(
                         Text(
                             text = "Tap comment icon to view all ${group.notesAndRatingsCount} notes & ratings",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                            color = colors.accentPrimary,
+                            color = leadCloudPalette?.accentTextColor ?: colors.accentPrimary,
                             modifier = Modifier.padding(start = 13.dp)
                         )
                     }
@@ -3037,10 +3058,10 @@ internal fun EditorialCommunityNoteCard(
         shape = RoundedCornerShape(24.dp),
         onClick = onClick
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             if (showAnimeHeader) {
                 Row(
                     verticalAlignment = Alignment.Top,

@@ -3312,6 +3312,785 @@ function groupCommunityReviewsByAnime(reviews) {
   return groups;
 }
 
+const DISCORD_RECOMMEND_SLASH_COMMAND_REGEX = /^\/(recommend|recommended|recommendation|recommed|recomend)$/i;
+
+function isDiscordRecommendSlashCommand(rawText) {
+  if (typeof rawText !== 'string') return false;
+  return DISCORD_RECOMMEND_SLASH_COMMAND_REGEX.test(rawText.trim());
+}
+
+function resolveCommunityTemplateGroupForAnime(animeId, options = {}) {
+  const aid = Number(animeId);
+  if (!Number.isFinite(aid) || aid <= 0) return null;
+
+  const preferredUserId = String(options.preferredUserId || '').trim();
+  const allGroups = groupCommunityReviewsByAnime(state.communityReviews);
+  const existing = allGroups.find((g) => Number(g.anime_id) === aid);
+
+  if (existing) {
+    if (preferredUserId) {
+      const preferredRev = (existing.reviews || []).find((r) => String(r.user_id || '') === preferredUserId);
+      if (preferredRev) {
+        const reorderedReviews = [
+          preferredRev,
+          ...(existing.reviews || []).filter((r) => String(r.user_id || '') !== preferredUserId)
+        ];
+        return {
+          ...existing,
+          lead_review: preferredRev,
+          reviews: reorderedReviews
+        };
+      }
+    }
+    return existing;
+  }
+
+  const fb = options.animeFallback || null;
+  const vaultMatch = (state.vault || []).find((v) => Number(v.animeId) === aid);
+  const discoverMatch = (state.discover || []).find((d) => Number(d.animeId) === aid);
+  const detailMatch = state.detailAnime && Number(state.detailAnime.animeId) === aid ? state.detailAnime : null;
+  const fallbackModal =
+    state.communityCommentsAnimeFallback && Number(state.communityCommentsAnimeFallback.anime_id) === aid
+      ? state.communityCommentsAnimeFallback
+      : null;
+  const unseenMatch = (state.unseenDiscussions || []).find((u) => Number(u.anime_id) === aid);
+
+  const title =
+    fb?.titleEnglish ||
+    fb?.title ||
+    fb?.anime_title ||
+    vaultMatch?.titleEnglish ||
+    vaultMatch?.title ||
+    detailMatch?.titleEnglish ||
+    detailMatch?.title ||
+    discoverMatch?.titleEnglish ||
+    discoverMatch?.title ||
+    fallbackModal?.anime_title ||
+    unseenMatch?.anime_title ||
+    `Anime #${aid}`;
+
+  const coverImage =
+    fb?.coverImage ||
+    fb?.anime_cover_image ||
+    vaultMatch?.coverImage ||
+    detailMatch?.coverImage ||
+    discoverMatch?.coverImage ||
+    fallbackModal?.anime_cover_image ||
+    unseenMatch?.anime_cover_image ||
+    '';
+
+  const genres =
+    (Array.isArray(fb?.genres) && fb.genres.length ? fb.genres : null) ||
+    (Array.isArray(vaultMatch?.genres) && vaultMatch.genres.length ? vaultMatch.genres : null) ||
+    (Array.isArray(detailMatch?.genres) && detailMatch.genres.length ? detailMatch.genres : null) ||
+    (Array.isArray(discoverMatch?.genres) && discoverMatch.genres.length ? discoverMatch.genres : null) ||
+    [];
+
+  const isAdult = isHentaiOrAdultAnime(
+    genres,
+    Boolean(fb?.isAdult || fb?.is_adult || vaultMatch?.isAdult || detailMatch?.isAdult || discoverMatch?.isAdult)
+  );
+
+  const rating10 =
+    vaultMatch?.rating10 && Number(vaultMatch.rating10) > 0
+      ? Number(vaultMatch.rating10)
+      : detailMatch?.rating10 && Number(detailMatch.rating10) > 0
+      ? Number(detailMatch.rating10)
+      : null;
+
+  const reviewNotes = String(vaultMatch?.reviewNotes || detailMatch?.reviewNotes || '').trim();
+  const nowIso = new Date().toISOString();
+  const synthReview = {
+    id: `synth_${aid}_${state.session?.userId || 'guest'}`,
+    anime_id: aid,
+    anime_title: title,
+    anime_cover_image: coverImage,
+    user_id: state.session?.userId || '',
+    username: state.profile?.username || 'Member',
+    avatar_key: state.profile?.avatarKey || 'avatar_1',
+    comment_decoration_id: state.profile?.commentDecorationId || null,
+    rating: rating10,
+    review_notes: reviewNotes,
+    updated_at: vaultMatch?.updatedAt || nowIso
+  };
+
+  return {
+    anime_id: aid,
+    anime_title: title,
+    anime_cover_image: coverImage,
+    genres,
+    is_adult: isAdult,
+    average_rating10: rating10,
+    rated_count: rating10 ? 1 : 0,
+    noted_count: reviewNotes ? 1 : 0,
+    total_count: 1,
+    latest_updated_at: synthReview.updated_at,
+    total_likes_count: 0,
+    lead_review: synthReview,
+    reviews: [synthReview]
+  };
+}
+
+async function loadCanvasSafeImage(url) {
+  const cleanUrl = String(url || '').trim();
+  if (!cleanUrl) return null;
+  // First attempt fetching as blob so external CDN images never taint the canvas
+  try {
+    const resp = await fetch(cleanUrl, { mode: 'cors', credentials: 'omit' });
+    if (resp.ok) {
+      const blob = await resp.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const img = await new Promise((resolve) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => resolve(null);
+        el.src = objUrl;
+      });
+      setTimeout(() => {
+        try { URL.revokeObjectURL(objUrl); } catch (_) {}
+      }, 5000);
+      if (img) return img;
+    }
+  } catch (_) {}
+
+  // Fallback for same-origin assets
+  return new Promise((resolve) => {
+    const el = new Image();
+    el.crossOrigin = 'anonymous';
+    el.onload = () => resolve(el);
+    el.onerror = () => resolve(null);
+    el.src = cleanUrl;
+  });
+}
+
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
+function wrapCanvasTextLines(ctx, text, maxWidth, maxLines = 4) {
+  const raw = String(text || '').trim();
+  if (!raw) return [];
+  const words = raw.split(/\s+/);
+  const lines = [];
+  let current = '';
+
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    const candidate = current ? `${current} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth || !current) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = word;
+      if (lines.length >= maxLines - 1) {
+        const remaining = [current, ...words.slice(i + 1)].join(' ');
+        let truncated = remaining;
+        while (truncated.length > 1 && ctx.measureText(`${truncated}…`).width > maxWidth) {
+          truncated = truncated.slice(0, -1).trimEnd();
+        }
+        lines.push(truncated.length < remaining.length ? `${truncated}…` : remaining);
+        return lines;
+      }
+    }
+  }
+  if (current) lines.push(current);
+  return lines.slice(0, maxLines);
+}
+
+function drawCanvasStarShape(ctx, cx, cy, outerR, innerR) {
+  const spikes = 5;
+  let rot = (Math.PI / 2) * 3;
+  const step = Math.PI / spikes;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - outerR);
+  for (let i = 0; i < spikes; i++) {
+    ctx.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+    rot += step;
+    ctx.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+    rot += step;
+  }
+  ctx.closePath();
+}
+
+function drawCanvasFiveStarsRow(ctx, x, cy, starsValue, starSize, activeColor, emptyColor) {
+  const clamped = Math.max(0, Math.min(5, Number(starsValue) || 0));
+  const outerR = starSize / 2;
+  const innerR = outerR * 0.44;
+  const gap = 3;
+  for (let i = 0; i < 5; i++) {
+    const starFill = Math.max(0, Math.min(1, clamped - i));
+    const sx = x + i * (starSize + gap) + outerR;
+    drawCanvasStarShape(ctx, sx, cy, outerR, innerR);
+    ctx.fillStyle = emptyColor;
+    ctx.fill();
+    if (starFill > 0) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(sx - outerR, cy - outerR, starSize * starFill, starSize);
+      ctx.clip();
+      drawCanvasStarShape(ctx, sx, cy, outerR, innerR);
+      ctx.fillStyle = activeColor;
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  return x + 5 * starSize + 4 * gap;
+}
+
+/**
+ * Shared Community Template PNG Renderer used by both Feature 1 (in-app template Share)
+ * and Feature 2 (Discord /recommend live-chat slash command).
+ * Renders the exact Community Template card design (poster, title, 18+ badge, stars,
+ * sentiment pill, decorated review quote box with synchronized cloud palette & character
+ * artwork, stacked contributor avatars with avatar frames, username, and date) at 2x DPI.
+ */
+async function renderCommunityTemplateToPngBlob(grp) {
+  if (!grp) throw new Error('Community template data is unavailable.');
+  try {
+    if (document.fonts && document.fonts.ready) {
+      await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 900))]);
+    }
+  } catch (_) {}
+
+  const rootStyle = getComputedStyle(document.documentElement);
+  const cssVar = (name, fallback) => {
+    const val = String(rootStyle.getPropertyValue(name) || '').trim();
+    return val || fallback;
+  };
+
+  const cardBg = cssVar('--card-bg', '#151822');
+  const elevatedSurface = cssVar('--elevated-surface', '#1D2130');
+  const borderSubtle = cssVar('--border-subtle', 'rgba(255, 255, 255, 0.10)');
+  const textPrimary = cssVar('--text-primary', '#F5F7FB');
+  const textSecondary = cssVar('--text-secondary', '#B2BACB');
+  const textMuted = cssVar('--text-muted', '#7D869B');
+  const accentPrimary = cssVar('--accent-primary', '#E5C180');
+  const accentRgb = cssVar('--accent-rgb', '229, 193, 128');
+
+  const starsNum = grp.average_rating10 ? rating10ToStars(grp.average_rating10) || 0 : 0;
+  const starsText = starsNum > 0 ? starsNum.toFixed(1) : '';
+  const sentiment = grp.average_rating10 ? sentimentFromRating10(grp.average_rating10) : null;
+  const lead = grp.lead_review || (grp.reviews && grp.reviews[0]) || {};
+  const reviews = Array.isArray(grp.reviews) && grp.reviews.length ? grp.reviews : [lead];
+  const extraContributors = Math.max(0, reviews.length - 1);
+
+  const rawLeadNote = String(lead.review_notes || '').trim();
+  const leadText =
+    rawLeadNote.length > 0
+      ? `“${rawLeadNote}”`
+      : `${lead.username || 'Member'} rated this ${starsText || '5.0'} ★`;
+
+  const leadDecId = resolveAuthorEffectiveDecorationId(lead.user_id, lead.comment_decoration_id);
+  const displayMode = getCommentDecorationDisplayMode();
+  const leadDec = displayMode === 'CLASSIC' ? null : getCommentDecorationPreset(leadDecId);
+  const leadPalette = leadDec ? deriveCommentDecorationCloudPalette(leadDec.id) : null;
+  const leadOrient = leadDec ? resolveCommentDecorationOrientation(lead.user_id, state.session?.userId) : null;
+
+  const visibleContributors = reviews.slice(0, 3).map((r) => {
+    const isOwnRev = Boolean(state.session?.userId && r.user_id === state.session.userId);
+    const cachedP =
+      typeof DiscussionRealtimeManager !== 'undefined' && r.user_id
+        ? DiscussionRealtimeManager.profileCache.get(r.user_id)
+        : null;
+    const resolvedAvKey = isOwnRev
+      ? (state.profile.avatarKey || cachedP?.avatar_key || r.avatar_key || 'avatar_1')
+      : (cachedP?.avatar_key || r.avatar_key || 'avatar_1');
+    const parsed = parseCompositeAvatarKey(resolvedAvKey);
+    const avatarPreset = getAvatarPreset(parsed.baseKey);
+    const framePreset = getAvatarFramePreset(resolvedAvKey);
+    return {
+      username: r.username || 'Member',
+      avatarPreset,
+      framePreset
+    };
+  });
+
+  // Preload poster, character decoration artwork, and contributor avatars/frames in parallel
+  const [posterImg, decArtworkImg, ...contributorImgs] = await Promise.all([
+    loadCanvasSafeImage(grp.anime_cover_image),
+    leadDec && displayMode === 'FULL' ? loadCanvasSafeImage(leadDec.img) : Promise.resolve(null),
+    ...visibleContributors.flatMap((c) => [
+      loadCanvasSafeImage(c.avatarPreset?.img),
+      c.framePreset ? loadCanvasSafeImage(c.framePreset.img) : Promise.resolve(null)
+    ])
+  ]);
+
+  const width = 560;
+  const padX = 22;
+  const padY = 22;
+  const posterW = 68;
+  const posterH = 96;
+  const headerRightX = padX + posterW + 16;
+  const headerRightW = width - headerRightX - padX - (grp.is_adult ? 46 : 0);
+
+  const measureCanvas = document.createElement('canvas');
+  const mCtx = measureCanvas.getContext('2d');
+
+  mCtx.font = '600 23px "Cormorant Garamond", Georgia, serif';
+  const titleLines = wrapCanvasTextLines(mCtx, grp.anime_title || 'Anime', headerRightW, 2);
+
+  const quoteInnerW = width - padX * 2 - 32 - 15;
+  mCtx.font = 'italic 14.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+  const quoteLines = wrapCanvasTextLines(mCtx, leadText, quoteInnerW, 5);
+
+  const headerContentH = Math.max(
+    posterH,
+    titleLines.length * 27 + 6 + 24 + (sentiment ? 28 : 0)
+  );
+  const decBannerTopSpace = leadDec && displayMode === 'FULL' ? 18 : 0;
+  const quoteTextH = Math.max(22, quoteLines.length * 22);
+  const quoteExtraH = extraContributors > 0 ? 20 : 0;
+  const quoteBoxH = 28 + quoteTextH + quoteExtraH;
+  const footerH = 34;
+
+  const height = padY + headerContentH + 16 + decBannerTopSpace + quoteBoxH + 14 + footerH + padY;
+  const scale = 2;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+
+  // 1. Card Surface & Border
+  drawRoundedRectPath(ctx, 1, 1, width - 2, height - 2, 26);
+  ctx.fillStyle = cardBg;
+  ctx.fill();
+  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = borderSubtle;
+  ctx.stroke();
+
+  // 2. Poster Image (68x96, 14px radius)
+  const posterX = padX;
+  const posterY = padY;
+  ctx.save();
+  drawRoundedRectPath(ctx, posterX, posterY, posterW, posterH, 14);
+  ctx.fillStyle = elevatedSurface;
+  ctx.fill();
+  ctx.clip();
+  if (posterImg) {
+    const imgRatio = posterImg.width / Math.max(1, posterImg.height);
+    const boxRatio = posterW / posterH;
+    let drawW = posterW;
+    let drawH = posterH;
+    let drawX = posterX;
+    let drawY = posterY;
+    if (imgRatio > boxRatio) {
+      drawW = posterH * imgRatio;
+      drawX = posterX - (drawW - posterW) / 2;
+    } else {
+      drawH = posterW / imgRatio;
+      drawY = posterY - (drawH - posterH) / 2;
+    }
+    ctx.drawImage(posterImg, drawX, drawY, drawW, drawH);
+  } else {
+    ctx.fillStyle = accentPrimary;
+    ctx.font = '700 24px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('★', posterX + posterW / 2, posterY + posterH / 2);
+  }
+  ctx.restore();
+
+  // 3. Header Right Column: Title, 18+ Badge, Stars, Sentiment Pill
+  let cursorY = padY + 2;
+  ctx.font = '600 23px "Cormorant Garamond", Georgia, serif';
+  ctx.fillStyle = textPrimary;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  titleLines.forEach((line, idx) => {
+    ctx.fillText(line, headerRightX, cursorY + idx * 26);
+  });
+
+  if (grp.is_adult) {
+    const badgeW = 36;
+    const badgeH = 20;
+    const badgeX = width - padX - badgeW;
+    const badgeY = padY + 4;
+    drawRoundedRectPath(ctx, badgeX, badgeY, badgeW, badgeH, 6);
+    ctx.fillStyle = 'rgba(229, 90, 107, 0.18)';
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#E55A6B';
+    ctx.stroke();
+    ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#E55A6B';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('18+', badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
+    ctx.textAlign = 'left';
+  }
+
+  cursorY += titleLines.length * 26 + 8;
+
+  if (starsNum > 0) {
+    const starEndX = drawCanvasFiveStarsRow(
+      ctx,
+      headerRightX,
+      cursorY + 9,
+      starsNum,
+      15,
+      accentPrimary,
+      'rgba(158, 166, 186, 0.28)'
+    );
+    ctx.font = '700 15px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = textPrimary;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(starsText, starEndX + 8, cursorY + 9.5);
+    const scoreW = ctx.measureText(starsText).width;
+    if (Number(grp.rated_count || 0) > 1) {
+      ctx.font = '500 11.5px "Plus Jakarta Sans", sans-serif';
+      ctx.fillStyle = textMuted;
+      ctx.fillText(`(${grp.rated_count} ratings)`, starEndX + 8 + scoreW + 6, cursorY + 9.5);
+    }
+    cursorY += 24;
+  } else {
+    const pillLabel = 'COMMUNITY NOTES';
+    ctx.font = '700 9.5px "Plus Jakarta Sans", sans-serif';
+    const pillW = ctx.measureText(pillLabel).width + 20;
+    const pillH = 21;
+    drawRoundedRectPath(ctx, headerRightX, cursorY, pillW, pillH, 999);
+    ctx.fillStyle = `rgba(${accentRgb}, 0.16)`;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = `rgba(${accentRgb}, 0.35)`;
+    ctx.stroke();
+    ctx.fillStyle = accentPrimary;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(pillLabel, headerRightX + 10, cursorY + pillH / 2 + 0.5);
+    cursorY += 26;
+  }
+
+  if (sentiment) {
+    const sentStyles = {
+      cinema: {
+        bg: `rgba(${accentRgb}, 0.16)`,
+        border: `rgba(${accentRgb}, 0.35)`,
+        text: accentPrimary
+      },
+      worth: {
+        bg: 'rgba(80, 200, 130, 0.16)',
+        border: 'rgba(80, 200, 130, 0.35)',
+        text: '#50C882'
+      },
+      avg: {
+        bg: 'rgba(158, 166, 186, 0.16)',
+        border: 'rgba(158, 166, 186, 0.35)',
+        text: '#9EA6BA'
+      },
+      boring: {
+        bg: 'rgba(229, 169, 60, 0.16)',
+        border: 'rgba(229, 169, 60, 0.35)',
+        text: '#E5A93C'
+      },
+      waste: {
+        bg: 'rgba(229, 90, 107, 0.16)',
+        border: 'rgba(229, 90, 107, 0.35)',
+        text: '#E55A6B'
+      }
+    };
+    const st = sentStyles[sentiment.key] || sentStyles.cinema;
+    const sLabel = String(sentiment.fullLabel || '').toUpperCase();
+    ctx.font = '700 9.5px "Plus Jakarta Sans", sans-serif';
+    const sW = ctx.measureText(sLabel).width + 20;
+    const sH = 21;
+    drawRoundedRectPath(ctx, headerRightX, cursorY, sW, sH, 999);
+    ctx.fillStyle = st.bg;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = st.border;
+    ctx.stroke();
+    ctx.fillStyle = st.text;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sLabel, headerRightX + 10, cursorY + sH / 2 + 0.5);
+  }
+
+  // 4. Review Quote Box with Decoration-Synchronized Cloud Palette & Character Decoration Artwork
+  const quoteBoxX = padX;
+  const quoteBoxY = padY + headerContentH + 16 + decBannerTopSpace;
+  const quoteBoxW = width - padX * 2;
+
+  drawRoundedRectPath(ctx, quoteBoxX, quoteBoxY, quoteBoxW, quoteBoxH, 16);
+  if (leadPalette) {
+    const grad = ctx.createLinearGradient(quoteBoxX, quoteBoxY, quoteBoxX + quoteBoxW, quoteBoxY + quoteBoxH);
+    grad.addColorStop(0, leadPalette.bgStart);
+    grad.addColorStop(1, leadPalette.bgEnd);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = leadPalette.border;
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = elevatedSurface;
+    ctx.fill();
+  }
+
+  if (decArtworkImg && leadDec && displayMode === 'FULL') {
+    const targetH = 38;
+    const aspect = decArtworkImg.width / Math.max(1, decArtworkImg.height);
+    const targetW = Math.min(186, targetH * aspect);
+    const isRight = Boolean(leadOrient?.isAuthorViewing);
+    const artX = isRight ? quoteBoxX + quoteBoxW - targetW - 10 : quoteBoxX + 10;
+    const artY = quoteBoxY - 21;
+    ctx.save();
+    if (leadOrient?.mirrored) {
+      ctx.translate(artX + targetW / 2, artY + targetH / 2);
+      ctx.scale(-1, 1);
+      ctx.drawImage(decArtworkImg, -targetW / 2, -targetH / 2, targetW, targetH);
+    } else {
+      ctx.drawImage(decArtworkImg, artX, artY, targetW, targetH);
+    }
+    ctx.restore();
+  }
+
+  // Left vertical bar inside quote box
+  const barX = quoteBoxX + 16;
+  const barY = quoteBoxY + 14;
+  const barH = quoteBoxH - 28;
+  drawRoundedRectPath(ctx, barX, barY, 3, barH, 999);
+  ctx.fillStyle = leadPalette ? leadPalette.quoteBorder : accentPrimary;
+  ctx.fill();
+
+  // Quote text lines
+  const textStartX = barX + 15;
+  let quoteTextY = quoteBoxY + 14;
+  ctx.font = 'italic 14.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.fillStyle = leadPalette ? leadPalette.textPrimary : textPrimary;
+  ctx.textBaseline = 'top';
+  quoteLines.forEach((line, idx) => {
+    ctx.fillText(line, textStartX, quoteTextY + idx * 22);
+  });
+
+  if (extraContributors > 0) {
+    ctx.font = '600 11.5px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = leadPalette ? leadPalette.accentText : accentPrimary;
+    const extraText = `+${extraContributors} more member note${extraContributors > 1 ? 's' : ''} & rating${extraContributors > 1 ? 's' : ''} inside`;
+    ctx.fillText(extraText, textStartX, quoteBoxY + 14 + quoteTextH + 4);
+  }
+
+  // 5. Attribution Footer: Stacked Avatars (with Avatar Frames), Username, Date
+  const footerY = quoteBoxY + quoteBoxH + 14;
+  const avatarCenterY = footerY + footerH / 2;
+  const avatarSize = 28;
+  let avatarCursorX = padX;
+
+  visibleContributors.forEach((c, idx) => {
+    const aImg = contributorImgs[idx * 2];
+    const fImg = contributorImgs[idx * 2 + 1];
+    const stepX = idx === 0 ? 0 : c.framePreset ? 24 : 22;
+    if (idx > 0) avatarCursorX += stepX;
+    const cx = avatarCursorX + avatarSize / 2;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, avatarCenterY, avatarSize / 2, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStyle = c.avatarPreset?.c1 || '#334155';
+    ctx.fill();
+    ctx.clip();
+    if (aImg) {
+      ctx.drawImage(aImg, cx - avatarSize / 2, avatarCenterY - avatarSize / 2, avatarSize, avatarSize);
+    } else {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(c.username || 'M').charAt(0).toUpperCase(), cx, avatarCenterY);
+    }
+    ctx.restore();
+
+    if (!c.framePreset) {
+      ctx.beginPath();
+      ctx.arc(cx, avatarCenterY, avatarSize / 2 + 0.75, 0, Math.PI * 2);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = cardBg;
+      ctx.stroke();
+    } else if (fImg) {
+      const frameDrawSize = Math.round(avatarSize * 1.34);
+      ctx.drawImage(
+        fImg,
+        cx - frameDrawSize / 2,
+        avatarCenterY - frameDrawSize / 2,
+        frameDrawSize,
+        frameDrawSize
+      );
+    }
+  });
+
+  const nameX = avatarCursorX + avatarSize + 10;
+  const contributorLabel = `${lead.username || 'Member'}${extraContributors > 0 ? ` +${extraContributors}` : ''}`;
+  ctx.font = '500 13.5px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = textSecondary;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(contributorLabel, nameX, avatarCenterY);
+
+  const dateStr = formatReviewDate(grp.latest_updated_at);
+  if (dateStr) {
+    ctx.font = '400 12.5px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = textMuted;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(dateStr, width - padX, avatarCenterY);
+    ctx.textAlign = 'left';
+  }
+
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob((b) => {
+      if (b) resolve(b);
+      else reject(new Error('Failed to export community template PNG.'));
+    }, 'image/png');
+  });
+
+  return blob;
+}
+
+function blobToBase64String(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const res = String(reader.result || '');
+      const commaIdx = res.indexOf(',');
+      resolve(commaIdx >= 0 ? res.slice(commaIdx + 1) : res);
+    };
+    reader.onerror = () => reject(new Error('Failed to encode PNG image.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function shareCommunityTemplate(animeId, options = {}) {
+  try {
+    const grp = resolveCommunityTemplateGroupForAnime(animeId, options);
+    if (!grp) {
+      showToast('Template data not found.', true);
+      return;
+    }
+    showToast('Preparing community template...');
+    const pngBlob = await renderCommunityTemplateToPngBlob(grp);
+    const safeSlug =
+      String(grp.anime_title || `anime-${grp.anime_id}`)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48) || `anime-${grp.anime_id}`;
+    const fileName = `${safeSlug}-template.png`;
+    const file = new File([pngBlob], fileName, { type: 'image/png' });
+
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      typeof navigator.canShare === 'function' &&
+      navigator.canShare({ files: [file] })
+    ) {
+      await navigator.share({
+        files: [file]
+      });
+      return;
+    }
+
+    // Fallback for desktop browsers & Tauri v2 apps without native file sharing:
+    // copy PNG to clipboard if supported, then save via Tauri v2 native command or browser download
+    let copiedToClipboard = false;
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.clipboard &&
+      typeof navigator.clipboard.write === 'function' &&
+      typeof ClipboardItem !== 'undefined'
+    ) {
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+        copiedToClipboard = true;
+      } catch (_) {}
+    }
+
+    if (isTauriAppEnvironment()) {
+      const invoke =
+        typeof NativeNotificationBridge?.getTauriInvoke === 'function'
+          ? NativeNotificationBridge.getTauriInvoke()
+          : null;
+      if (invoke) {
+        try {
+          const base64Png = await blobToBase64String(pngBlob);
+          const savedPath = await invoke('save_shared_template_png', {
+            fileName,
+            base64Png
+          });
+          if (savedPath) {
+            showToast(
+              copiedToClipboard
+                ? 'Template copied to clipboard & saved to Downloads!'
+                : 'Community template saved to Downloads!'
+            );
+            return;
+          }
+        } catch (_) {}
+      }
+    }
+
+    const objUrl = URL.createObjectURL(pngBlob);
+    const link = document.createElement('a');
+    link.href = objUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => {
+      try { URL.revokeObjectURL(objUrl); } catch (_) {}
+    }, 4000);
+
+    showToast(
+      copiedToClipboard
+        ? 'Template copied to clipboard & downloaded!'
+        : 'Community template downloaded!'
+    );
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    showToast(err?.message || 'Failed to share community template.', true);
+  }
+}
+
+async function executeDiscordRecommendationSlashCommand(activeAnime) {
+  if (!state.session || !activeAnime) return;
+  state.discussion.submitting = true;
+  state.discussion.error = '';
+  state.discussion.success = '';
+  renderApp();
+
+  try {
+    const grp = resolveCommunityTemplateGroupForAnime(activeAnime.animeId, {
+      preferredUserId: state.session.userId,
+      animeFallback: activeAnime
+    });
+    if (!grp) {
+      throw new Error('Could not resolve anime template for this live chat.');
+    }
+    const pngBlob = await renderCommunityTemplateToPngBlob(grp);
+    const imageBase64 = await blobToBase64String(pngBlob);
+
+    await supabaseRequest('/functions/v1/discord-recommend', 'POST', {
+      anime_id: Number(activeAnime.animeId),
+      image_base64: imageBase64
+    });
+
+    state.discussion.success = 'Recommendation shared to Discord!';
+    showToast('Recommendation shared to Discord!');
+  } catch (err) {
+    const msg = String(err?.message || 'Failed to publish recommendation to Discord.');
+    state.discussion.error = msg;
+    showToast(msg, true);
+  } finally {
+    state.discussion.submitting = false;
+    renderApp();
+  }
+}
+
 function normalizeCommunityUserKey(revOrUser) {
   if (!revOrUser) return '';
   const uid = String(revOrUser.user_id || revOrUser.userId || '').trim();
@@ -9634,6 +10413,15 @@ async function postAnimeComment() {
     renderApp();
     return;
   }
+  if (isDiscordRecommendSlashCommand(body)) {
+    const inp = document.getElementById('inp-discussion-comment');
+    if (inp) inp.value = '';
+    state.discussion.draft = '';
+    state.discussion.commentTags = [];
+    state.discussion.activeReplyTarget = null;
+    await executeDiscordRecommendationSlashCommand(activeAnime);
+    return;
+  }
   const check = validateContentMentions(body, taggedIds.length);
   if (!check.ok) {
     state.discussion.error = check.error;
@@ -11958,6 +12746,7 @@ function renderCommunityScreen() {
                 return `
                   <div
                     class="community-review-card unseen-highlight-card"
+                    data-ctx-comm-template="${Number(u.anime_id)}"
                     data-open-unseen-anime="${Number(u.anime_id)}"
                     data-unseen-comment="${escapeHtml(u.latest_comment_id || '')}"
                     data-unseen-thread="${escapeHtml(u.latest_thread_id || '')}"
@@ -12002,6 +12791,13 @@ function renderCommunityScreen() {
                   lead && String(lead.review_notes || '').trim().length > 0
                     ? `“${escapeHtml(lead.review_notes)}”`
                     : `${escapeHtml(lead?.username || 'Member')} rated this ${stars || '5.0'} ★`;
+                const leadDecId = resolveAuthorEffectiveDecorationId(lead?.user_id, lead?.comment_decoration_id);
+                const leadDisplayMode = getCommentDecorationDisplayMode();
+                const leadDec = leadDisplayMode === 'CLASSIC' ? null : getCommentDecorationPreset(leadDecId);
+                const leadPalette = leadDec ? deriveCommentDecorationCloudPalette(leadDec.id) : null;
+                const leadOrient = leadDec
+                  ? resolveCommentDecorationOrientation(lead?.user_id, state.session?.userId)
+                  : null;
                 const stackedAvatarsHtml = grp.reviews
                   .slice(0, 3)
                   .map((r, idx) => {
@@ -12020,6 +12816,7 @@ function renderCommunityScreen() {
                 return `
                   <div
                     class="community-review-card ${unseen ? 'unseen-highlight-card' : ''}"
+                    data-ctx-comm-template="${grp.anime_id}"
                     ${
                       unseen
                         ? `data-open-unseen-anime="${grp.anime_id}" data-unseen-comment="${escapeHtml(unseen.latest_comment_id || '')}" data-unseen-thread="${escapeHtml(unseen.latest_thread_id || '')}" data-unseen-reply="${escapeHtml(unseen.latest_reply_id || '')}"`
@@ -12061,13 +12858,25 @@ function renderCommunityScreen() {
                       </div>
                     </div>
 
-                    <div class="review-quote-box" data-open-comments="${grp.anime_id}" title="View all ${grp.total_count} notes &amp; ratings">
-                      <div class="review-quote-bar"></div>
+                    <div
+                      class="review-quote-box ${leadDec ? `has-review-dec ${leadDisplayMode === 'MINIMAL' ? 'is-minimal-review-dec' : ''} ${leadOrient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left'}` : ''}"
+                      ${leadPalette ? `style="${leadPalette.cssVars}"` : ''}
+                      data-open-comments="${grp.anime_id}"
+                      title="View all ${grp.total_count} notes &amp; ratings"
+                    >
+                      ${
+                        leadDec && leadDisplayMode === 'FULL'
+                          ? `<div class="c-review-dec-banner ${leadOrient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left'}" aria-hidden="true" data-dec-mirrored="${leadOrient.mirrored ? '1' : '0'}">
+                               <img class="c-dec-artwork-img ${leadOrient.mirrored ? 'is-mirrored' : ''}" src="${leadDec.img}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'" />
+                             </div>`
+                          : ''
+                      }
+                      <div class="review-quote-bar" ${leadPalette ? `style="background:var(--dec-cloud-quote-border);"` : ''}></div>
                       <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">
-                        <div class="review-quote-text">${leadText}</div>
+                        <div class="review-quote-text" ${leadPalette ? `style="color:var(--dec-cloud-text);"` : ''}>${leadText}</div>
                         ${
                           extraContributors > 0
-                            ? `<div style="font-size:11.5px;font-weight:600;color:var(--accent-primary);">+${extraContributors} more member note${extraContributors > 1 ? 's' : ''} &amp; rating${extraContributors > 1 ? 's' : ''} inside</div>`
+                            ? `<div style="font-size:11.5px;font-weight:600;color:${leadPalette ? 'var(--dec-cloud-accent-text)' : 'var(--accent-primary)'};">+${extraContributors} more member note${extraContributors > 1 ? 's' : ''} &amp; rating${extraContributors > 1 ? 's' : ''} inside</div>`
                             : ''
                         }
                       </div>
@@ -14837,6 +15646,7 @@ function renderModals() {
                                     class="community-comment-item ${revDec ? `has-review-dec ${revDisplayMode === 'MINIMAL' ? 'is-minimal-review-dec' : ''} ${revOrient.isAuthorViewing ? 'dec-side-right' : 'dec-side-left'}` : ''}"
                                     ${revPalette ? `style="${revPalette.cssVars}"` : ''}
                                     data-ctx-comm-note="1"
+                                    data-ctx-anime-id="${Number(grp.anime_id)}"
                                     data-ctx-uid="${escapeHtml(rev.user_id || '')}"
                                     data-ctx-name="${escapeHtml(revDisplayName)}"
                                     data-ctx-av="${escapeHtml(revAvatarKey)}"
@@ -15014,9 +15824,15 @@ function renderModals() {
     }
   }
 
-  if (state.discussion.contextMenu && state.session) {
+  if (state.discussion.contextMenu && (state.session || state.discussion.contextMenu.type === 'comm_template')) {
     const cm = state.discussion.contextMenu;
-    const menuH = cm.isOwner ? 148 : 56;
+    const isTemplateOnly = cm.type === 'comm_template';
+    const canShareTemplate = cm.type === 'comm_template' || cm.type === 'comm_note';
+    const itemCount =
+      (isTemplateOnly ? 0 : 1) +
+      (canShareTemplate ? 1 : 0) +
+      (cm.isOwner && !isTemplateOnly ? 2 : 0);
+    const menuH = Math.max(52, itemCount * 46 + 12);
     const dockEl = document.querySelector('#anime-discussion-section .chat-composer-dock');
     const bottomSafeLimit = dockEl ? dockEl.getBoundingClientRect().top - 8 : window.innerHeight - 14;
     const clampedX = Math.max(12, Math.min(window.innerWidth - 216, cm.x));
@@ -15024,11 +15840,26 @@ function renderModals() {
     overlays += `
       <div class="discussion-ctx-backdrop" id="discussion-ctx-backdrop"></div>
       <div class="discussion-context-menu" style="left:${clampedX}px;top:${clampedY}px;">
-        <button type="button" class="discussion-ctx-item" id="ctx-btn-reply">
-          <span>↩ Reply to @${escapeHtml(cm.username)}</span>
-        </button>
         ${
-          cm.isOwner
+          !isTemplateOnly && state.session
+            ? `
+              <button type="button" class="discussion-ctx-item" id="ctx-btn-reply">
+                <span>↩ Reply to @${escapeHtml(cm.username)}</span>
+              </button>
+            `
+            : ''
+        }
+        ${
+          canShareTemplate
+            ? `
+              <button type="button" class="discussion-ctx-item" id="ctx-btn-share-template">
+                <span>↗ Share</span>
+              </button>
+            `
+            : ''
+        }
+        ${
+          cm.isOwner && !isTemplateOnly
             ? `
               <button type="button" class="discussion-ctx-item" id="ctx-btn-edit">
                 <span>✎ Edit Message</span>
@@ -17017,6 +17848,10 @@ function bindAppEvents() {
   document.querySelectorAll('[data-open-comments]').forEach((el) => {
     el.onclick = (e) => {
       e.stopPropagation();
+      if (state._suppressNextCardClick) {
+        state._suppressNextCardClick = false;
+        return;
+      }
       const aid = Number(el.getAttribute('data-open-comments'));
       openCommunityHubForAnime(aid, { tab: 'discussion' });
     };
@@ -18037,6 +18872,10 @@ function bindAppEvents() {
   document.querySelectorAll('[data-open-unseen-anime]').forEach((el) => {
     el.onclick = (e) => {
       if (e.target.closest('[data-open-comments]') || e.target.closest('[data-open-edit-review]')) return;
+      if (state._suppressNextCardClick) {
+        state._suppressNextCardClick = false;
+        return;
+      }
       const aid = Number(el.getAttribute('data-open-unseen-anime'));
       if (!aid) return;
       openCommunityHubForAnime(aid, {
@@ -18141,8 +18980,8 @@ function bindAppEvents() {
   });
 
   // Right-click (Desktop) + Long-press (450ms Mobile) with scroll cancel & scale feedback
-  const bindContextTriggers = (el, payloadFactory) => {
-    if (!state.session) return;
+  const bindContextTriggers = (el, payloadFactory, { allowGuest = false } = {}) => {
+    if (!state.session && !allowGuest) return;
     el.oncontextmenu = (e) => {
       if (e.target.closest('textarea, input, button')) return;
       e.preventDefault();
@@ -18173,6 +19012,7 @@ function bindAppEvents() {
         lpTimer = setTimeout(() => {
           lpTimer = null;
           el.classList.remove('is-pressing');
+          state._suppressNextCardClick = true;
           try { window.getSelection()?.removeAllRanges(); } catch (_) {}
           try { navigator.vibrate?.(12); } catch (_) {}
           state.discussion.contextMenu = { ...payloadFactory(), x: startX, y: startY };
@@ -18211,13 +19051,30 @@ function bindAppEvents() {
   });
 
   document.querySelectorAll('[data-ctx-comm-note]').forEach((item) => {
-    bindContextTriggers(item, () => ({
-      type: 'comm_note',
-      userId: item.getAttribute('data-ctx-uid') || '',
-      username: item.getAttribute('data-ctx-name') || 'Member',
-      avatarKey: item.getAttribute('data-ctx-av') || 'avatar_1',
-      isOwner: false
-    }));
+    bindContextTriggers(
+      item,
+      () => ({
+        type: 'comm_note',
+        animeId: Number(item.getAttribute('data-ctx-anime-id') || state.communityCommentsAnimeId || 0),
+        userId: item.getAttribute('data-ctx-uid') || '',
+        username: item.getAttribute('data-ctx-name') || 'Member',
+        avatarKey: item.getAttribute('data-ctx-av') || 'avatar_1',
+        isOwner: false
+      }),
+      { allowGuest: true }
+    );
+  });
+
+  document.querySelectorAll('[data-ctx-comm-template]').forEach((card) => {
+    bindContextTriggers(
+      card,
+      () => ({
+        type: 'comm_template',
+        animeId: Number(card.getAttribute('data-ctx-comm-template') || 0),
+        isOwner: false
+      }),
+      { allowGuest: true }
+    );
   });
 
   const discCtxBackdrop = document.getElementById('discussion-ctx-backdrop');
@@ -18235,6 +19092,19 @@ function bindAppEvents() {
         startReplyToCommunityMember(cm.userId, cm.username, cm.avatarKey);
       } else {
         openReplyForTarget(cm.commentId, cm.userId, cm.username);
+      }
+    };
+  }
+  const ctxBtnShareTemplate = document.getElementById('ctx-btn-share-template');
+  if (ctxBtnShareTemplate && state.discussion.contextMenu) {
+    ctxBtnShareTemplate.onclick = () => {
+      const cm = state.discussion.contextMenu;
+      state.discussion.contextMenu = null;
+      renderApp();
+      if (cm.animeId) {
+        shareCommunityTemplate(cm.animeId, {
+          preferredUserId: cm.type === 'comm_note' ? cm.userId : ''
+        });
       }
     };
   }
