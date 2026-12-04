@@ -3481,7 +3481,10 @@ async function fetchAnimeMetaForTemplate(animeId, animeTitle = '') {
     status
     season
     seasonYear
+    averageScore
     genres
+    description(asHtml: false)
+    trailer { id site }
     startDate { year month day }
     coverImage { extraLarge large medium }
     title { english romaji native }
@@ -4157,6 +4160,603 @@ async function renderCommunityTemplateToPngBlob(grp) {
   return blob;
 }
 
+function stripHtmlForCanvas(raw) {
+  return String(raw || '')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/p>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#039;|&apos;/gi, "'")
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatDiscordCardFormatLabel(raw) {
+  const f = String(raw || '').trim().toUpperCase();
+  switch (f) {
+    case 'TV': return 'TV';
+    case 'TV_SHORT': return 'TV Short';
+    case 'MOVIE': return 'Movie';
+    case 'SPECIAL': return 'Special';
+    case 'OVA': return 'OVA';
+    case 'ONA': return 'ONA';
+    case 'MUSIC': return 'Music';
+    default: return f ? f.replace(/_/g, ' ') : '';
+  }
+}
+
+function formatDiscordCardStatusLabel(raw) {
+  const s = String(raw || '').trim().toUpperCase();
+  switch (s) {
+    case 'FINISHED': return 'Finished airing';
+    case 'RELEASING': return 'Currently airing';
+    case 'NOT_YET_RELEASED': return 'Upcoming';
+    case 'CANCELLED': return 'Cancelled';
+    case 'HIATUS': return 'Hiatus';
+    default: return '';
+  }
+}
+
+function drawCenteredCanvasPillRow(ctx, pills, centerX, y, maxRowWidth, pillHeight = 30, gap = 9) {
+  if (!Array.isArray(pills) || !pills.length) return;
+  const measured = [];
+  let totalW = 0;
+  for (const p of pills) {
+    ctx.font = p.font || '600 12.5px "Plus Jakarta Sans", sans-serif';
+    const textW = ctx.measureText(p.label).width;
+    const w = Math.ceil(textW + (p.padX || 14) * 2);
+    const nextTotal = measured.length ? totalW + gap + w : w;
+    if (nextTotal > maxRowWidth && measured.length > 0) break;
+    measured.push({ ...p, w });
+    totalW = nextTotal;
+  }
+  let x = centerX - totalW / 2;
+  for (const p of measured) {
+    drawRoundedRectPath(ctx, x, y, p.w, pillHeight, 999);
+    ctx.fillStyle = p.bg;
+    ctx.fill();
+    if (p.border) {
+      ctx.lineWidth = p.borderWidth || 1.15;
+      ctx.strokeStyle = p.border;
+      ctx.stroke();
+    }
+    ctx.font = p.font || '600 12.5px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = p.color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(p.label, x + p.w / 2, y + pillHeight / 2 + 0.5);
+    x += p.w + gap;
+  }
+  ctx.textAlign = 'left';
+}
+
+/**
+ * Editorial Spotlight Discord Recommendation Template PNG Renderer.
+ * Matches the centered-poster spotlight card aesthetic (atmospheric blurred backdrop,
+ * large rounded vertical poster, serif title + subtitle, rating/format/status pills,
+ * genre pills, centered synopsis, and decorated reviewer quote & avatar footer).
+ */
+async function renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta = null, activeAnime = null) {
+  if (!grp) throw new Error('Recommendation template data is unavailable.');
+  try {
+    if (document.fonts && document.fonts.ready) {
+      await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 900))]);
+    }
+  } catch (_) {}
+
+  const rootStyle = getComputedStyle(document.documentElement);
+  const cssVar = (name, fallback) => {
+    const val = String(rootStyle.getPropertyValue(name) || '').trim();
+    return val || fallback;
+  };
+
+  const cardBg = '#0D1018';
+  const elevatedSurface = '#171C28';
+  const borderSubtle = 'rgba(255, 255, 255, 0.10)';
+  const textPrimary = '#F6F8FC';
+  const textSecondary = '#B6C0D4';
+  const textMuted = '#828DA4';
+  const accentPrimary = cssVar('--accent-primary', '#6BE5C8');
+  const accentRgb = cssVar('--accent-rgb', '107, 229, 200');
+
+  const lead = grp.lead_review || (grp.reviews && grp.reviews[0]) || {};
+  const reviews = Array.isArray(grp.reviews) && grp.reviews.length ? grp.reviews : [lead];
+  const extraContributors = Math.max(0, reviews.length - 1);
+
+  const mainTitle =
+    String(
+      aniMeta?.title?.english ||
+      activeAnime?.titleEnglish ||
+      grp.anime_title ||
+      aniMeta?.title?.romaji ||
+      activeAnime?.title ||
+      'Anime'
+    ).trim();
+  const romajiRaw = String(aniMeta?.title?.romaji || activeAnime?.titleRomaji || '').trim();
+  const subtitle =
+    romajiRaw && romajiRaw.toLowerCase() !== mainTitle.toLowerCase() ? romajiRaw : '';
+
+  const userScore10 = grp.average_rating10 ? Number(grp.average_rating10) : 0;
+  const aniScore10 = aniMeta?.averageScore ? Number(aniMeta.averageScore) / 10 : 0;
+  const displayScore10 = userScore10 > 0 ? userScore10 : aniScore10 > 0 ? aniScore10 : 0;
+  const scoreLabel = displayScore10 > 0 ? `★ ${displayScore10.toFixed(1)} / 10` : '';
+
+  const rawFmt = aniMeta?.format || activeAnime?.format || '';
+  const fmtLabel = formatDiscordCardFormatLabel(rawFmt);
+  const episodesNum = Number(aniMeta?.episodes || activeAnime?.episodes || 0);
+  const durationMins = Number(aniMeta?.duration || activeAnime?.duration || 0);
+  let formatPillLabel = fmtLabel;
+  if (String(rawFmt).toUpperCase() === 'MOVIE' && durationMins > 0) {
+    const h = Math.floor(durationMins / 60);
+    const m = durationMins % 60;
+    const durText = h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${durationMins}m`;
+    formatPillLabel = fmtLabel ? `${fmtLabel} • ${durText}` : durText;
+  } else if (episodesNum > 0) {
+    formatPillLabel = fmtLabel ? `${fmtLabel} • ${episodesNum} eps` : `${episodesNum} eps`;
+  }
+
+  const statusPillLabel = formatDiscordCardStatusLabel(aniMeta?.status || activeAnime?.status || '');
+  const genres = (
+    (Array.isArray(aniMeta?.genres) && aniMeta.genres.length ? aniMeta.genres : null) ||
+    (Array.isArray(grp.genres) && grp.genres.length ? grp.genres : null) ||
+    (Array.isArray(activeAnime?.genres) && activeAnime.genres.length ? activeAnime.genres : [])
+  )
+    .map((g) => String(g || '').trim())
+    .filter(Boolean)
+    .slice(0, 4);
+
+  const synopsis = stripHtmlForCanvas(
+    aniMeta?.description || activeAnime?.description || state.detailAnime?.description || ''
+  );
+
+  const rawLeadNote = String(lead.review_notes || '').trim();
+  const hasQuoteBox = Boolean(rawLeadNote || userScore10 > 0);
+  const starsNum = userScore10 > 0 ? rating10ToStars(userScore10) || 0 : 0;
+  const leadText =
+    rawLeadNote.length > 0
+      ? `“${rawLeadNote}”`
+      : starsNum > 0
+      ? `${lead.username || 'Member'} rated this ${starsNum.toFixed(1)} ★`
+      : '';
+
+  const leadDecId = resolveAuthorEffectiveDecorationId(lead.user_id, lead.comment_decoration_id);
+  const displayMode = getCommentDecorationDisplayMode();
+  const leadDec = displayMode === 'CLASSIC' ? null : getCommentDecorationPreset(leadDecId);
+  const leadPalette = leadDec ? deriveCommentDecorationCloudPalette(leadDec.id) : null;
+  const leadOrient = leadDec ? resolveCommentDecorationOrientation(lead.user_id, state.session?.userId) : null;
+
+  const visibleContributors = reviews.slice(0, 3).map((r) => {
+    const isOwnRev = Boolean(state.session?.userId && r.user_id === state.session.userId);
+    const cachedP =
+      typeof DiscussionRealtimeManager !== 'undefined' && r.user_id
+        ? DiscussionRealtimeManager.profileCache.get(r.user_id)
+        : null;
+    const resolvedAvKey = isOwnRev
+      ? (state.profile.avatarKey || cachedP?.avatar_key || r.avatar_key || 'avatar_1')
+      : (cachedP?.avatar_key || r.avatar_key || 'avatar_1');
+    return {
+      username: r.username || 'Member',
+      avatarPreset: getAvatarPreset(resolvedAvKey, r.avatar_url || ''),
+      framePreset: getAvatarFramePreset(resolvedAvKey, r.avatar_url || '')
+    };
+  });
+
+  // Resolve and preload poster + decoration + contributor avatars/frames
+  const posterOpts = { animeId: grp.anime_id, animeTitle: mainTitle };
+  let resolvedPosterUrl = String(
+    grp.anime_cover_image ||
+    aniMeta?.coverImage?.extraLarge ||
+    aniMeta?.coverImage?.large ||
+    activeAnime?.coverImage ||
+    ''
+  ).trim();
+  if (!resolvedPosterUrl && (grp.anime_id || mainTitle)) {
+    const meta = aniMeta || (await fetchAnimeMetaForTemplate(grp.anime_id, mainTitle));
+    resolvedPosterUrl = String(
+      meta?.coverImage?.extraLarge || meta?.coverImage?.large || meta?.coverImage?.medium || ''
+    ).trim();
+  }
+
+  let [posterImg, decArtworkImg, ...contributorImgs] = await Promise.all([
+    loadCanvasSafeImage(resolvedPosterUrl, posterOpts),
+    leadDec && displayMode === 'FULL' ? loadCanvasSafeImage(leadDec.img) : Promise.resolve(null),
+    ...visibleContributors.flatMap((c) => [
+      loadCanvasSafeImage(c.avatarPreset?.img),
+      c.framePreset ? loadCanvasSafeImage(c.framePreset.img) : Promise.resolve(null)
+    ])
+  ]);
+
+  if (!posterImg && (grp.anime_id || mainTitle)) {
+    const freshMeta = await fetchAnimeMetaForTemplate(grp.anime_id, mainTitle);
+    const freshCover = String(
+      freshMeta?.coverImage?.extraLarge || freshMeta?.coverImage?.large || freshMeta?.coverImage?.medium || ''
+    ).trim();
+    if (freshCover && freshCover !== resolvedPosterUrl) {
+      posterImg = await loadCanvasSafeImage(freshCover, posterOpts);
+    }
+  }
+
+  // Layout measurements
+  const width = 560;
+  const centerX = width / 2;
+  const padX = 28;
+  const contentW = width - padX * 2;
+  const posterW = 192;
+  const posterH = 276;
+
+  const measureCanvas = document.createElement('canvas');
+  const mCtx = measureCanvas.getContext('2d');
+
+  mCtx.font = '600 32px "Cormorant Garamond", Georgia, serif';
+  const titleLines = wrapCanvasTextLines(mCtx, mainTitle, contentW, 2);
+
+  mCtx.font = '400 14px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+  const synopsisLines = synopsis ? wrapCanvasTextLines(mCtx, synopsis, contentW - 12, 4) : [];
+
+  const quoteInnerW = width - padX * 2 - 32 - 15;
+  mCtx.font = 'italic 14.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+  const quoteLines = hasQuoteBox ? wrapCanvasTextLines(mCtx, leadText, quoteInnerW, 4) : [];
+
+  const metaPills = [];
+  if (scoreLabel) {
+    metaPills.push({
+      label: scoreLabel,
+      bg: `rgba(${accentRgb}, 0.16)`,
+      border: `rgba(${accentRgb}, 0.65)`,
+      color: accentPrimary,
+      font: '700 13px "Plus Jakarta Sans", sans-serif',
+      padX: 15
+    });
+  }
+  if (formatPillLabel) {
+    metaPills.push({
+      label: formatPillLabel,
+      bg: 'rgba(255, 255, 255, 0.06)',
+      border: 'rgba(255, 255, 255, 0.16)',
+      color: textSecondary,
+      font: '600 12.5px "Plus Jakarta Sans", sans-serif',
+      padX: 14
+    });
+  }
+  if (statusPillLabel) {
+    metaPills.push({
+      label: statusPillLabel,
+      bg: 'rgba(255, 255, 255, 0.06)',
+      border: 'rgba(255, 255, 255, 0.16)',
+      color: textSecondary,
+      font: '600 12.5px "Plus Jakarta Sans", sans-serif',
+      padX: 14
+    });
+  }
+
+  const genrePills = genres.map((g) => ({
+    label: g,
+    bg: `rgba(${accentRgb}, 0.08)`,
+    border: `rgba(${accentRgb}, 0.50)`,
+    color: textPrimary,
+    font: '600 12px "Plus Jakarta Sans", sans-serif',
+    padX: 13
+  }));
+
+  let cursorY = 30; // top padding
+  const posterY = cursorY;
+  cursorY += posterH + 22;
+
+  const titleY = cursorY;
+  cursorY += titleLines.length * 36 + (subtitle ? 22 : 6);
+
+  const metaRowY = metaPills.length ? cursorY + 8 : cursorY;
+  if (metaPills.length) cursorY = metaRowY + 32 + 10;
+
+  const genreRowY = genrePills.length ? cursorY : cursorY;
+  if (genrePills.length) cursorY = genreRowY + 28 + 16;
+
+  const synopsisY = synopsisLines.length ? cursorY + 2 : cursorY;
+  if (synopsisLines.length) cursorY = synopsisY + synopsisLines.length * 22 + 20;
+
+  const decBannerTopSpace = hasQuoteBox && leadDec && displayMode === 'FULL' ? 18 : 0;
+  const quoteTextH = hasQuoteBox ? Math.max(22, quoteLines.length * 22) : 0;
+  const quoteExtraH = hasQuoteBox && extraContributors > 0 ? 20 : 0;
+  const quoteBoxH = hasQuoteBox ? 28 + quoteTextH + quoteExtraH : 0;
+  const quoteBoxY = hasQuoteBox ? cursorY + decBannerTopSpace : cursorY;
+  if (hasQuoteBox) cursorY = quoteBoxY + quoteBoxH + 14;
+
+  const footerH = 34;
+  const footerY = cursorY;
+  const height = footerY + footerH + 22;
+  const scale = 2;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale, scale);
+
+  // 1. Base card rounded container + atmospheric blurred top backdrop
+  ctx.save();
+  drawRoundedRectPath(ctx, 1, 1, width - 2, height - 2, 28);
+  ctx.fillStyle = cardBg;
+  ctx.fill();
+  ctx.clip();
+
+  if (posterImg) {
+    const backdropH = 340;
+    const imgW = posterImg.naturalWidth || posterImg.width || width;
+    const imgH = posterImg.naturalHeight || posterImg.height || backdropH;
+    const imgRatio = imgW / Math.max(1, imgH);
+    const boxRatio = width / backdropH;
+    let drawW = width;
+    let drawH = backdropH;
+    let drawX = 0;
+    let drawY = 0;
+    if (imgRatio > boxRatio) {
+      drawW = backdropH * imgRatio;
+      drawX = -(drawW - width) / 2;
+    } else {
+      drawH = width / imgRatio;
+      drawY = -(drawH - backdropH) / 2;
+    }
+    ctx.save();
+    ctx.globalAlpha = 0.24;
+    if ('filter' in ctx) ctx.filter = 'blur(20px) saturate(1.15)';
+    ctx.drawImage(posterImg, drawX - 24, drawY - 24, drawW + 48, drawH + 48);
+    ctx.restore();
+
+    const fade = ctx.createLinearGradient(0, 0, 0, backdropH + 20);
+    fade.addColorStop(0, 'rgba(13, 16, 24, 0.38)');
+    fade.addColorStop(0.65, 'rgba(13, 16, 24, 0.84)');
+    fade.addColorStop(1, cardBg);
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, width, backdropH + 24);
+  }
+  ctx.restore();
+
+  // Outer card border
+  drawRoundedRectPath(ctx, 1, 1, width - 2, height - 2, 28);
+  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = borderSubtle;
+  ctx.stroke();
+
+  // Optional 18+ badge top-right
+  if (grp.is_adult) {
+    const badgeW = 38;
+    const badgeH = 22;
+    const badgeX = width - padX - badgeW;
+    const badgeY = 22;
+    drawRoundedRectPath(ctx, badgeX, badgeY, badgeW, badgeH, 7);
+    ctx.fillStyle = 'rgba(229, 90, 107, 0.20)';
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#E55A6B';
+    ctx.stroke();
+    ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#E55A6B';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('18+', badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
+    ctx.textAlign = 'left';
+  }
+
+  // 2. Centered Hero Poster with soft ambient elevation
+  const posterX = centerX - posterW / 2;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetY = 12;
+  drawRoundedRectPath(ctx, posterX, posterY, posterW, posterH, 20);
+  ctx.fillStyle = elevatedSurface;
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  drawRoundedRectPath(ctx, posterX, posterY, posterW, posterH, 20);
+  ctx.clip();
+  if (posterImg) {
+    const imgW = posterImg.naturalWidth || posterImg.width || posterW;
+    const imgH = posterImg.naturalHeight || posterImg.height || posterH;
+    const imgRatio = imgW / Math.max(1, imgH);
+    const boxRatio = posterW / posterH;
+    let drawW = posterW;
+    let drawH = posterH;
+    let drawX = posterX;
+    let drawY = posterY;
+    if (imgRatio > boxRatio) {
+      drawW = posterH * imgRatio;
+      drawX = posterX - (drawW - posterW) / 2;
+    } else {
+      drawH = posterW / imgRatio;
+      drawY = posterY - (drawH - posterH) / 2;
+    }
+    ctx.drawImage(posterImg, drawX, drawY, drawW, drawH);
+  } else {
+    ctx.fillStyle = accentPrimary;
+    ctx.font = '700 38px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('★', centerX, posterY + posterH / 2);
+  }
+  ctx.restore();
+
+  drawRoundedRectPath(ctx, posterX, posterY, posterW, posterH, 20);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.stroke();
+
+  // 3. Centered Editorial Serif Title & Romaji Subtitle
+  ctx.font = '600 32px "Cormorant Garamond", Georgia, serif';
+  ctx.fillStyle = textPrimary;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  titleLines.forEach((line, idx) => {
+    ctx.fillText(line, centerX, titleY + idx * 36);
+  });
+
+  if (subtitle) {
+    ctx.font = '500 13.5px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = textMuted;
+    ctx.fillText(subtitle.length > 52 ? `${subtitle.slice(0, 51)}…` : subtitle, centerX, titleY + titleLines.length * 36 + 4);
+  }
+  ctx.textAlign = 'left';
+
+  // 4. Centered Metadata Pills Row (Rating, Format/Episodes, Status)
+  if (metaPills.length) {
+    drawCenteredCanvasPillRow(ctx, metaPills, centerX, metaRowY, contentW, 31, 9);
+  }
+
+  // 5. Centered Genre Pills Row
+  if (genrePills.length) {
+    drawCenteredCanvasPillRow(ctx, genrePills, centerX, genreRowY, contentW, 27, 8);
+  }
+
+  // 6. Centered Synopsis Paragraph
+  if (synopsisLines.length) {
+    ctx.font = '400 14px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillStyle = textSecondary;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    synopsisLines.forEach((line, idx) => {
+      ctx.fillText(line, centerX, synopsisY + idx * 22);
+    });
+    ctx.textAlign = 'left';
+  }
+
+  // 7. Reviewer's Decorated Quote Box (preserves Comment Decoration artwork & cloud palette)
+  if (hasQuoteBox) {
+    const quoteBoxX = padX;
+    const quoteBoxW = width - padX * 2;
+    drawRoundedRectPath(ctx, quoteBoxX, quoteBoxY, quoteBoxW, quoteBoxH, 16);
+    if (leadPalette) {
+      const grad = ctx.createLinearGradient(quoteBoxX, quoteBoxY, quoteBoxX + quoteBoxW, quoteBoxY + quoteBoxH);
+      grad.addColorStop(0, leadPalette.bgStart);
+      grad.addColorStop(1, leadPalette.bgEnd);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = leadPalette.border;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = elevatedSurface;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = borderSubtle;
+      ctx.stroke();
+    }
+
+    if (decArtworkImg && leadDec && displayMode === 'FULL') {
+      const targetH = 38;
+      const aspect = (decArtworkImg.naturalWidth || decArtworkImg.width) / Math.max(1, decArtworkImg.naturalHeight || decArtworkImg.height);
+      const targetW = Math.min(186, targetH * aspect);
+      const isRight = Boolean(leadOrient?.isAuthorViewing);
+      const artX = isRight ? quoteBoxX + quoteBoxW - targetW - 10 : quoteBoxX + 10;
+      const artY = quoteBoxY - 21;
+      ctx.save();
+      if (leadOrient?.mirrored) {
+        ctx.translate(artX + targetW / 2, artY + targetH / 2);
+        ctx.scale(-1, 1);
+        ctx.drawImage(decArtworkImg, -targetW / 2, -targetH / 2, targetW, targetH);
+      } else {
+        ctx.drawImage(decArtworkImg, artX, artY, targetW, targetH);
+      }
+      ctx.restore();
+    }
+
+    const barX = quoteBoxX + 16;
+    const barY = quoteBoxY + 14;
+    const barH = quoteBoxH - 28;
+    drawRoundedRectPath(ctx, barX, barY, 3, barH, 999);
+    ctx.fillStyle = leadPalette ? leadPalette.quoteBorder : accentPrimary;
+    ctx.fill();
+
+    const textStartX = barX + 15;
+    ctx.font = 'italic 14.5px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillStyle = leadPalette ? leadPalette.textPrimary : textPrimary;
+    ctx.textBaseline = 'top';
+    quoteLines.forEach((line, idx) => {
+      ctx.fillText(line, textStartX, quoteBoxY + 14 + idx * 22);
+    });
+
+    if (extraContributors > 0) {
+      ctx.font = '600 11.5px "Plus Jakarta Sans", sans-serif';
+      ctx.fillStyle = leadPalette ? leadPalette.accentText : accentPrimary;
+      ctx.fillText(
+        `+${extraContributors} more member note${extraContributors > 1 ? 's' : ''} & rating${extraContributors > 1 ? 's' : ''} inside`,
+        textStartX,
+        quoteBoxY + 14 + quoteTextH + 4
+      );
+    }
+  }
+
+  // 8. Attribution Footer (Avatar + Frame, Username, Date)
+  const avatarCenterY = footerY + footerH / 2;
+  const avatarSize = 28;
+  let avatarCursorX = padX;
+
+  visibleContributors.forEach((c, idx) => {
+    const aImg = contributorImgs[idx * 2];
+    const fImg = contributorImgs[idx * 2 + 1];
+    const stepX = idx === 0 ? 0 : c.framePreset ? 24 : 22;
+    if (idx > 0) avatarCursorX += stepX;
+    const cx = avatarCursorX + avatarSize / 2;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, avatarCenterY, avatarSize / 2, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStyle = c.avatarPreset?.c1 || '#334155';
+    ctx.fill();
+    ctx.clip();
+    if (aImg) {
+      ctx.drawImage(aImg, cx - avatarSize / 2, avatarCenterY - avatarSize / 2, avatarSize, avatarSize);
+    } else {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '700 12px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(c.username || 'M').charAt(0).toUpperCase(), cx, avatarCenterY);
+    }
+    ctx.restore();
+
+    if (!c.framePreset) {
+      ctx.beginPath();
+      ctx.arc(cx, avatarCenterY, avatarSize / 2 + 0.75, 0, Math.PI * 2);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = cardBg;
+      ctx.stroke();
+    } else if (fImg) {
+      const frameDrawSize = Math.round(avatarSize * 1.34);
+      ctx.drawImage(fImg, cx - frameDrawSize / 2, avatarCenterY - frameDrawSize / 2, frameDrawSize, frameDrawSize);
+    }
+  });
+
+  const nameX = avatarCursorX + avatarSize + 10;
+  const contributorLabel = `${lead.username || 'Member'}${extraContributors > 0 ? ` +${extraContributors}` : ''}`;
+  ctx.font = '500 13.5px "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = textSecondary;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(contributorLabel, nameX, avatarCenterY);
+
+  const dateStr = formatReviewDate(grp.latest_updated_at);
+  if (dateStr) {
+    ctx.font = '400 12.5px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = textMuted;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(dateStr, width - padX, avatarCenterY);
+    ctx.textAlign = 'left';
+  }
+
+  return await new Promise((resolve, reject) => {
+    canvas.toBlob((b) => {
+      if (b) resolve(b);
+      else reject(new Error('Failed to export Discord recommendation template PNG.'));
+    }, 'image/png');
+  });
+}
+
 function blobToBase64String(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -4295,6 +4895,10 @@ async function executeDiscordRecommendationSlashCommand(activeAnime, commandText
 
     const vaultMatch = (state.vault || []).find((v) => Number(v.animeId) === aid);
     const detailMatch = state.detailAnime && Number(state.detailAnime.animeId) === aid ? state.detailAnime : null;
+    const trailerUrl =
+      aniMeta?.trailer?.site === 'youtube' && aniMeta?.trailer?.id
+        ? `https://www.youtube.com/watch?v=${aniMeta.trailer.id}`
+        : null;
     const animeInfo = {
       format: aniMeta?.format || detailMatch?.format || vaultMatch?.format || activeAnime?.format || null,
       episodes: aniMeta?.episodes ?? detailMatch?.episodes ?? vaultMatch?.totalEpisodes ?? activeAnime?.episodes ?? null,
@@ -4303,13 +4907,14 @@ async function executeDiscordRecommendationSlashCommand(activeAnime, commandText
       season: aniMeta?.season || detailMatch?.season || null,
       seasonYear: aniMeta?.seasonYear ?? detailMatch?.seasonYear ?? null,
       startDate: aniMeta?.startDate || detailMatch?.startDate || null,
+      trailer_url: trailerUrl,
       genres:
         (Array.isArray(aniMeta?.genres) && aniMeta.genres.length ? aniMeta.genres : null) ||
         (Array.isArray(grp.genres) && grp.genres.length ? grp.genres : null) ||
         []
     };
 
-    const pngBlob = await renderCommunityTemplateToPngBlob(grp);
+    const pngBlob = await renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta, detailMatch || activeAnime);
     const imageBase64 = await blobToBase64String(pngBlob);
 
     await supabaseRequest('/functions/v1/discord-recommend', 'POST', {

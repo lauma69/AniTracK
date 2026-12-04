@@ -17,7 +17,7 @@ const ALLOWED_HOSTS = [
   "crunchyroll.com","vrv.co","imgur.com","cloudinary.com","googleusercontent.com",
   "shikimori.one","hdslb.com","bilibili.com","qpic.cn","qq.com","doubanio.com",
 ];
-const FIELDS = `id idMal format episodes duration status season seasonYear genres startDate{year month day} coverImage{extraLarge large medium}`;
+const FIELDS = `id idMal format episodes duration status season seasonYear genres trailer{id site} startDate{year month day} coverImage{extraLarge large medium}`;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -145,7 +145,9 @@ function buildInfoText(info: any, siteUrl: string): string {
   if (st) r2.push(`**Status:** ${st}`);
   if (r2.length) lines.push(r2.join("  •  "));
   if (genres.length) lines.push(`**Genres:** ${genres.join(", ")}`);
-  lines.push("", `[animeuniverse](${siteUrl})`);
+  const trailer = String(info?.trailer_url || "").trim();
+  const links = trailer ? `[Watch Trailer](${trailer})  •  [animeuniverse](${siteUrl})` : `[animeuniverse](${siteUrl})`;
+  lines.push("", links);
   return lines.join("\n").trim();
 }
 
@@ -224,6 +226,7 @@ serve(async (req: Request) => {
   const username = String(profRes.data?.username || user.user_metadata?.username || user.email?.split("@")[0] || "Member")
     .trim().replace(/[\r\n@`]/g, "").slice(0, 48) || "Member";
 
+  const ytId = aniMeta?.trailer?.site === "youtube" && aniMeta?.trailer?.id ? String(aniMeta.trailer.id).trim() : "";
   const mergedInfo = {
     format: aniMeta?.format || clientInfo?.format || null,
     episodes: aniMeta?.episodes ?? clientInfo?.episodes ?? null,
@@ -232,6 +235,7 @@ serve(async (req: Request) => {
     season: aniMeta?.season || clientInfo?.season || null,
     seasonYear: aniMeta?.seasonYear ?? clientInfo?.seasonYear ?? null,
     startDate: aniMeta?.startDate || clientInfo?.startDate || null,
+    trailer_url: ytId ? `https://www.youtube.com/watch?v=${ytId}` : (clientInfo?.trailer_url || null),
     genres: (Array.isArray(aniMeta?.genres) && aniMeta.genres.length ? aniMeta.genres : null) ||
             (Array.isArray(clientInfo?.genres) && clientInfo.genres.length ? clientInfo.genres : []),
   };
