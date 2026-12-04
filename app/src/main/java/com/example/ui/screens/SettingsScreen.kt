@@ -1210,25 +1210,25 @@ private fun AppearanceSettingsTabContent(
             }
         }
 
-        // Section 3A: Avatar Frames (Preserved Collection — Unified 50 XP Unlock)
-        item(key = "appearance_avatar_frames") {
-            AvatarFramesTriggerButton(
-                currentAvatarKey = profile?.avatarKey ?: BuiltInAvatar.AVATAR_1.key,
-                username = profile?.username ?: "A",
-                activeFrame = activeFrame,
-                userXp = userXp,
-                framesUnlocked = customizationsUnlocked,
-                onClick = onOpenAvatarFrames
-            )
-        }
-
-        // Section 3B: Comment Decorations (Illustrated Character Collection — Shared 50 XP Unlock)
-        item(key = "appearance_comment_decorations") {
-            CommentDecorationsTriggerButton(
-                equippedDecorationId = profile?.commentDecorationId,
-                userXp = userXp,
-                onClick = onOpenCommentDecorations
-            )
+        // Section 3: Custom Profile (Avatar Frames & Comment Decorations)
+        item(key = "appearance_custom_profile_card") {
+            SettingsSectionCard(title = "Custom Profile", icon = Icons.Filled.Person) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AvatarFramesTriggerButton(
+                        currentAvatarKey = profile?.avatarKey ?: BuiltInAvatar.AVATAR_1.key,
+                        username = profile?.username ?: "A",
+                        activeFrame = activeFrame,
+                        userXp = userXp,
+                        framesUnlocked = customizationsUnlocked,
+                        onClick = onOpenAvatarFrames
+                    )
+                    CommentDecorationsTriggerButton(
+                        equippedDecorationId = profile?.commentDecorationId,
+                        userXp = userXp,
+                        onClick = onOpenCommentDecorations
+                    )
+                }
+            }
         }
     }
 }

@@ -65,6 +65,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.example.R
+import com.example.model.BuiltInAvatarFrame
 import com.example.model.BuiltInCommentDecoration
 import com.example.model.CUSTOMIZATION_UNLOCK_XP
 import com.example.ui.theme.AppTheme
@@ -352,16 +353,26 @@ fun CommentDecorationsDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "CHAT & COMMENTS CUSTOMIZATION",
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
-                            fontWeight = FontWeight.Bold,
-                            color = colors.accentPrimary
-                        )
-                        Text(
                             text = "Comment Decorations",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.textPrimary
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (unlocked) Color(0xFF4ADE80).copy(alpha = 0.14f) else colors.accentPrimary.copy(alpha = 0.14f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (unlocked) Color(0xFF4ADE80).copy(alpha = 0.45f) else colors.accentPrimary.copy(alpha = 0.42f)
+                        )
+                    ) {
+                        Text(
+                            text = if (unlocked) "UNLOCKED" else "$userXp / $CUSTOMIZATION_UNLOCK_XP XP",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (unlocked) Color(0xFF4ADE80) else colors.accentPrimary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                         )
                     }
                     IconButton(
@@ -376,50 +387,7 @@ fun CommentDecorationsDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Unified 50 XP progress bar
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = if (unlocked) {
-                            "All ${BuiltInCommentDecoration.entries.size} decorations unlocked ($userXp XP)"
-                        } else {
-                            "50 XP required • $remainingXp XP remaining"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary
-                    )
-                    Text(
-                        text = "${userXp.coerceAtMost(CUSTOMIZATION_UNLOCK_XP)}/$CUSTOMIZATION_UNLOCK_XP XP",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (unlocked) Color(0xFF4ADE80) else colors.accentPrimary
-                    )
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(colors.elevatedSurface)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(progressFraction)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                Brush.horizontalGradient(listOf(colors.accentPrimary, colors.highlight))
-                            )
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
@@ -430,7 +398,7 @@ fun CommentDecorationsDialog(
                         .fillMaxWidth()
                         .weight(1f, fill = false)
                 ) {
-                    // Live Dual-Perspective Preview Header spanning full width
+                    // Clean Dual-Side Preview (only both sides + equip button, no unnecessary text labels)
                     item(span = { GridItemSpan(2) }) {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -442,30 +410,7 @@ fun CommentDecorationsDialog(
                                 modifier = Modifier.padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "LIVE DUAL-PERSPECTIVE PREVIEW",
-                                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                                            fontWeight = FontWeight.Bold,
-                                            color = colors.accentPrimary
-                                        )
-                                        Text(
-                                            text = previewDec?.let { "${it.displayName} — ${it.subtitle}" }
-                                                ?: "None — Standard clean message",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                // Author View (Right, Original)
+                                // Right side preview
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -475,14 +420,6 @@ fun CommentDecorationsDialog(
                                         .padding(10.dp),
                                     horizontalAlignment = Alignment.End
                                 ) {
-                                    Text(
-                                        text = "YOUR VIEW (AUTHOR • RIGHT, ORIGINAL)",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.8.sp),
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.textMuted,
-                                        modifier = Modifier.align(Alignment.Start)
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
                                     Row(
                                         verticalAlignment = Alignment.Bottom,
                                         horizontalArrangement = Arrangement.End
@@ -512,7 +449,7 @@ fun CommentDecorationsDialog(
                                     }
                                 }
 
-                                // Other Viewer's View (Left, Mirrored Artwork)
+                                // Left side preview (mirrored artwork)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -522,13 +459,6 @@ fun CommentDecorationsDialog(
                                         .padding(10.dp),
                                     horizontalAlignment = Alignment.Start
                                 ) {
-                                    Text(
-                                        text = "OTHER VIEWER'S VIEW (LEFT, MIRRORED ARTWORK)",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 0.8.sp),
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.textMuted
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
                                     Row(
                                         verticalAlignment = Alignment.Bottom,
                                         horizontalArrangement = Arrangement.Start
@@ -596,9 +526,9 @@ fun CommentDecorationsDialog(
                                         Text(
                                             text = when {
                                                 isPreviewEquipped -> "Equipped"
-                                                previewDecId == null -> "Use Undecorated"
-                                                unlocked -> "Equip Decoration"
-                                                else -> "Unlock at $CUSTOMIZATION_UNLOCK_XP XP"
+                                                previewDecId == null -> "Use None"
+                                                unlocked -> "Equip"
+                                                else -> "$CUSTOMIZATION_UNLOCK_XP XP"
                                             },
                                             fontWeight = FontWeight.Bold
                                         )
@@ -772,3 +702,324 @@ fun CommentDecorationsDialog(
         }
     }
 }
+
+@Composable
+fun CustomProfileTriggerButton(
+    currentAvatarKey: String,
+    username: String,
+    activeFrame: BuiltInAvatarFrame?,
+    equippedDecorationId: String?,
+    userXp: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = AppTheme.colors
+    val activeDec = BuiltInCommentDecoration.fromId(equippedDecorationId)
+    val previewDec = activeDec ?: BuiltInCommentDecoration.ARLECCHINO
+    val unlocked = userXp >= CUSTOMIZATION_UNLOCK_XP
+    val summaryParts = buildList {
+        if (activeFrame != null) add(activeFrame.displayName)
+        if (activeDec != null) add(activeDec.displayName)
+    }
+    val subText = if (summaryParts.isNotEmpty()) {
+        summaryParts.joinToString(" • ")
+    } else {
+        "Avatar Frames & Comment Decorations"
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(24.dp),
+        color = colors.cardBackground,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (unlocked) colors.accentPrimary.copy(alpha = 0.55f) else colors.borderSubtle
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("custom_profile_trigger_btn")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            colors.accentPrimary.copy(alpha = 0.14f),
+                            colors.cardBackground
+                        )
+                    )
+                )
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MemberAvatar(
+                    avatarKey = currentAvatarKey,
+                    avatarUrl = null,
+                    username = username,
+                    size = 40.dp
+                )
+                Box(
+                    modifier = Modifier
+                        .width(50.dp)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.elevatedSurface)
+                        .border(1.dp, colors.borderSubtle, RoundedCornerShape(10.dp))
+                        .padding(3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = previewDec.drawableRes()),
+                        contentDescription = previewDec.displayName,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Custom Profile",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary
+                )
+                Text(
+                    text = subText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (unlocked) Color(0xFF4ADE80).copy(alpha = 0.14f) else colors.accentPrimary.copy(alpha = 0.14f),
+                border = BorderStroke(
+                    1.dp,
+                    if (unlocked) Color(0xFF4ADE80).copy(alpha = 0.45f) else colors.accentPrimary.copy(alpha = 0.42f)
+                )
+            ) {
+                Text(
+                    text = if (unlocked) "UNLOCKED" else "$userXp / $CUSTOMIZATION_UNLOCK_XP XP",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (unlocked) Color(0xFF4ADE80) else colors.accentPrimary,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+            }
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = "Open Custom Profile",
+                tint = colors.accentPrimary
+            )
+        }
+    }
+}
+
+@Composable
+fun CustomProfileDialog(
+    currentAvatarKey: String,
+    username: String,
+    activeFrame: BuiltInAvatarFrame?,
+    equippedDecorationId: String?,
+    userXp: Int,
+    onOpenAvatarFrames: () -> Unit,
+    onOpenCommentDecorations: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = AppTheme.colors
+    val unlocked = userXp >= CUSTOMIZATION_UNLOCK_XP
+    val progressFraction = (userXp.toFloat() / CUSTOMIZATION_UNLOCK_XP.toFloat()).coerceIn(0f, 1f)
+    val activeDec = BuiltInCommentDecoration.fromId(equippedDecorationId)
+    val previewDec = activeDec ?: BuiltInCommentDecoration.ARLECCHINO
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = colors.cardBackground,
+            border = BorderStroke(1.dp, colors.accentPrimary.copy(alpha = 0.42f)),
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 460.dp)
+                .testTag("custom_profile_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Custom Profile",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (unlocked) Color(0xFF4ADE80).copy(alpha = 0.14f) else colors.accentPrimary.copy(alpha = 0.14f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (unlocked) Color(0xFF4ADE80).copy(alpha = 0.45f) else colors.accentPrimary.copy(alpha = 0.42f)
+                        )
+                    ) {
+                        Text(
+                            text = if (unlocked) "UNLOCKED" else "$userXp / $CUSTOMIZATION_UNLOCK_XP XP",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (unlocked) Color(0xFF4ADE80) else colors.accentPrimary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("close_custom_profile_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Close",
+                            tint = colors.textSecondary
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.elevatedSurface)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(progressFraction)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                Brush.horizontalGradient(listOf(colors.accentPrimary, colors.highlight))
+                            )
+                    )
+                }
+
+                // Option 1: Avatar Frames
+                Surface(
+                    onClick = onOpenAvatarFrames,
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.elevatedSurface,
+                    border = BorderStroke(1.dp, colors.borderSubtle),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("custom_profile_open_frames_btn")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        MemberAvatar(
+                            avatarKey = currentAvatarKey,
+                            avatarUrl = null,
+                            username = username,
+                            size = 42.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Avatar Frames",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = activeFrame?.displayName ?: "${BuiltInAvatarFrame.entries.size} Frames",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = "Open Avatar Frames",
+                            tint = colors.accentPrimary
+                        )
+                    }
+                }
+
+                // Option 2: Comment Decorations
+                Surface(
+                    onClick = onOpenCommentDecorations,
+                    shape = RoundedCornerShape(18.dp),
+                    color = colors.elevatedSurface,
+                    border = BorderStroke(1.dp, colors.borderSubtle),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("custom_profile_open_decorations_btn")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(56.dp)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.cardBackground)
+                                .border(1.dp, colors.borderSubtle, RoundedCornerShape(10.dp))
+                                .padding(4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = previewDec.drawableRes()),
+                                contentDescription = previewDec.displayName,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Comment Decorations",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = activeDec?.displayName ?: "${BuiltInCommentDecoration.entries.size} Decorations",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = "Open Comment Decorations",
+                            tint = colors.accentPrimary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

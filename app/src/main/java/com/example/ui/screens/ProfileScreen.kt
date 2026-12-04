@@ -94,6 +94,8 @@ import com.example.ui.widgets.AppIconButton
 import com.example.ui.widgets.AppPrimaryButton
 import com.example.ui.widgets.CommentDecorationsDialog
 import com.example.ui.widgets.CommentDecorationsTriggerButton
+import com.example.ui.widgets.CustomProfileDialog
+import com.example.ui.widgets.CustomProfileTriggerButton
 import com.example.ui.widgets.MemberAvatar
 import com.example.ui.widgets.ObsidianAmbientBackground
 import com.example.ui.widgets.ResilientPosterImage
@@ -119,6 +121,7 @@ fun ProfileScreen(
     val preferences by viewModel.preferences.collectAsState()
 
     var showAvatarDialog by remember { mutableStateOf(false) }
+    var showCustomProfileDialog by remember { mutableStateOf(false) }
     var showAvatarFramesDialog by remember { mutableStateOf(false) }
     var showUsernameDialog by remember { mutableStateOf(false) }
     var showCommentDecorationsDialog by remember { mutableStateOf(false) }
@@ -355,24 +358,15 @@ fun ProfileScreen(
                     }
                 }
 
-                // A. Avatar Frames Trigger Button (Preserved existing collection; unified 50 XP unlock)
+                // Sleek unified "Custom Profile" card housing both Avatar Frames & Comment Decorations
                 item {
-                    AvatarFramesTriggerButton(
+                    CustomProfileTriggerButton(
                         currentAvatarKey = profile?.avatarKey ?: BuiltInAvatar.AVATAR_1.key,
                         username = profile?.username ?: "A",
                         activeFrame = activeFrame,
-                        userXp = userXp,
-                        framesUnlocked = framesUnlocked,
-                        onClick = { showAvatarFramesDialog = true }
-                    )
-                }
-
-                // B. Comment Decorations Trigger Button (Separate illustrated character category; shared 50 XP unlock)
-                item {
-                    CommentDecorationsTriggerButton(
                         equippedDecorationId = profile?.commentDecorationId,
                         userXp = userXp,
-                        onClick = { showCommentDecorationsDialog = true }
+                        onClick = { showCustomProfileDialog = true }
                     )
                 }
 
@@ -856,6 +850,25 @@ fun ProfileScreen(
                     Text("Cancel", color = colors.textSecondary)
                 }
             }
+        )
+    }
+
+    if (showCustomProfileDialog) {
+        CustomProfileDialog(
+            currentAvatarKey = profile?.avatarKey ?: BuiltInAvatar.AVATAR_1.key,
+            username = profile?.username ?: "A",
+            activeFrame = activeFrame,
+            equippedDecorationId = profile?.commentDecorationId,
+            userXp = userXp,
+            onOpenAvatarFrames = {
+                showCustomProfileDialog = false
+                showAvatarFramesDialog = true
+            },
+            onOpenCommentDecorations = {
+                showCustomProfileDialog = false
+                showCommentDecorationsDialog = true
+            },
+            onDismiss = { showCustomProfileDialog = false }
         )
     }
 

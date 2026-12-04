@@ -7269,6 +7269,18 @@ svg {
   transform: translateY(-1px);
 }
 
+.custom-profile-trigger-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.custom-profile-modal-sheet {
+  max-width: 480px;
+  width: 94%;
+}
+
 /* Comment Decorations Gallery Modal */
 .comment-dec-modal-sheet {
   max-width: 720px;
@@ -7294,15 +7306,12 @@ svg {
   margin-bottom: 16px;
 }
 
-.comment-dec-live-preview-head {
+.comment-dec-live-preview-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-subtle);
-  margin-bottom: 12px;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .comment-dec-preview-lanes {
@@ -7317,15 +7326,6 @@ svg {
   background: var(--card-bg);
   border: 1px solid var(--border-subtle);
   overflow: visible;
-}
-
-.comment-dec-lane-label {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  margin-bottom: 8px;
 }
 
 .comment-dec-gallery-grid {

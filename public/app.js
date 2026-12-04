@@ -985,6 +985,7 @@ const state = {
   // Profile State (Isolated to active user or active guest)
   profile: readScopedProfile(initialSession, initialGuestMode, initialGuestId),
   showAvatarModal: false,
+  showCustomProfileModal: false,
   showAvatarFramesModal: false,
   showCommentDecorationsModal: false,
   commentDecorationPreviewId: null,
@@ -2786,6 +2787,7 @@ async function loadCloudData(silent = false) {
       Boolean(state.communityCommentsAnimeId !== null) ||
       Boolean(state.quickEditAnime) ||
       Boolean(state.showAvatarModal) ||
+      Boolean(state.showCustomProfileModal) ||
       Boolean(state.showAvatarFramesModal) ||
       Boolean(state.showCommentDecorationsModal) ||
       Boolean(state.confirmRemoveHomeAnime) ||
@@ -11967,65 +11969,41 @@ function renderProfileScreen() {
           .join('')}
       </div>
 
-      <button
-        type="button"
-        id="btn-open-avatar-frames"
-        class="app-card clickable avatar-frames-trigger-btn"
-        style="width:100%;margin-bottom:12px;text-align:left;"
-      >
-        <div class="avatar-frames-trigger-left">
-          <div class="avatar-frames-trigger-preview">
-            ${renderAvatarCircle(
-              state.profile.avatarKey,
-              state.profile.username || 'A',
-              42,
-              '',
-              activeFrame ? activeFrame.key : 'frame_1'
-            )}
-          </div>
-          <div style="min-width:0;">
-            <div class="micro-label" style="color:var(--accent-primary);letter-spacing:1.8px;">COLLECTOR COSMETICS</div>
-            <div class="serif-heading" style="font-size:22px;line-height:1.15;margin-top:2px;">Avatar Frames</div>
-            <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-              ${
-                activeFrame
-                  ? `Equipped: ${escapeHtml(activeFrame.name)} • All avatars`
-                  : `${BUILT_IN_AVATAR_FRAMES.length} Collector Frames • Usable on all avatars`
-              }
-            </div>
-          </div>
-        </div>
-        <div class="avatar-frames-trigger-right">
-          <span class="avatar-frames-status-pill ${framesUnlocked ? 'unlocked' : 'locked'}">
-            ${framesUnlocked ? '★ UNLOCKED' : `🔒 ${userXp} / ${CUSTOMIZATION_UNLOCK_XP} XP`}
-          </span>
-          <span style="color:var(--accent-primary);font-size:20px;line-height:1;">›</span>
-        </div>
-      </button>
-
       ${(() => {
         const activeDec = getCommentDecorationPreset(state.profile.commentDecorationId);
         const previewDec = activeDec || BUILT_IN_COMMENT_DECORATIONS[0];
+        const summaryParts = [];
+        if (activeFrame) summaryParts.push(activeFrame.name);
+        if (activeDec) summaryParts.push(activeDec.name);
+        const subText = summaryParts.length > 0
+          ? summaryParts.join(' • ')
+          : 'Avatar Frames & Comment Decorations';
         return `
           <button
             type="button"
-            id="btn-open-comment-decorations"
-            class="app-card clickable avatar-frames-trigger-btn comment-dec-trigger-btn"
+            id="btn-open-custom-profile"
+            class="app-card clickable avatar-frames-trigger-btn custom-profile-trigger-btn"
             style="width:100%;margin-bottom:16px;text-align:left;"
           >
             <div class="avatar-frames-trigger-left">
-              <div class="comment-dec-trigger-thumb">
-                <img src="${previewDec.img}" alt="${escapeHtml(previewDec.name)}" loading="lazy" decoding="async" />
+              <div class="custom-profile-trigger-cluster">
+                <div class="avatar-frames-trigger-preview">
+                  ${renderAvatarCircle(
+                    state.profile.avatarKey,
+                    state.profile.username || 'A',
+                    40,
+                    '',
+                    activeFrame ? activeFrame.key : 'frame_1'
+                  )}
+                </div>
+                <div class="comment-dec-trigger-thumb compact">
+                  <img src="${previewDec.img}" alt="${escapeHtml(previewDec.name)}" loading="lazy" decoding="async" />
+                </div>
               </div>
               <div style="min-width:0;">
-                <div class="micro-label" style="color:var(--accent-primary);letter-spacing:1.8px;">CHAT &amp; COMMENTS</div>
-                <div class="serif-heading" style="font-size:22px;line-height:1.15;margin-top:2px;">Comment Decorations</div>
+                <div class="serif-heading" style="font-size:22px;line-height:1.15;">Custom Profile</div>
                 <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                  ${
-                    activeDec
-                      ? `Equipped: ${escapeHtml(activeDec.name)} • Illustrated character overlay`
-                      : `${BUILT_IN_COMMENT_DECORATIONS.length} Illustrated Character Decorations`
-                  }
+                  ${escapeHtml(subText)}
                 </div>
               </div>
             </div>
@@ -12367,14 +12345,9 @@ function renderSettingsScreen() {
                       <div class="app-card">
                         <div class="appearance-section-header">
                           <div>
-                            <div class="micro-label" style="color:var(--accent-primary);">PROFILE &amp; CHAT CUSTOMIZATION</div>
-                            <div class="serif-heading" style="font-size:21px;margin-top:2px;">Avatar Frames &amp; Comment Decorations</div>
+                            <div class="serif-heading" style="font-size:21px;">Custom Profile</div>
                             <div class="appearance-section-subtitle">
-                              ${
-                                sUnlocked
-                                  ? `50 XP milestone reached (${sXp} XP) — all ${BUILT_IN_AVATAR_FRAMES.length} Avatar Frames and ${BUILT_IN_COMMENT_DECORATIONS.length} Comment Decorations are unlocked.`
-                                  : `Reach ${CUSTOMIZATION_UNLOCK_XP} XP to unlock all Avatar Frames & Comment Decorations (${sXp}/${CUSTOMIZATION_UNLOCK_XP} XP • ${sRemaining} XP remaining).`
-                              }
+                              Avatar Frames &amp; Comment Decorations
                             </div>
                           </div>
                           <span class="avatar-frames-status-pill ${sUnlocked ? 'unlocked' : 'locked'}">
@@ -14113,6 +14086,82 @@ function renderModals() {
     `;
   }
 
+  if (state.showCustomProfileModal) {
+    const activeFrame = getAvatarFramePreset(state.profile.avatarKey);
+    const activeDec = getCommentDecorationPreset(state.profile.commentDecorationId);
+    const previewDec = activeDec || BUILT_IN_COMMENT_DECORATIONS[0];
+    const userXp = getUserXp();
+    const isUnlocked = userXp >= CUSTOMIZATION_UNLOCK_XP;
+    const xpProgressPct = Math.min(100, Math.round((userXp / CUSTOMIZATION_UNLOCK_XP) * 100));
+
+    return `
+      <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal-sheet custom-profile-modal-sheet" onclick="event.stopPropagation()">
+          <div class="avatar-frames-header" style="align-items:center;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <h3 class="serif-heading" style="font-size:24px;margin:0;">Custom Profile</h3>
+              <span class="avatar-frames-status-pill ${isUnlocked ? 'unlocked' : 'locked'}">
+                ${isUnlocked ? `★ UNLOCKED` : `🔒 ${userXp} / ${CUSTOMIZATION_UNLOCK_XP} XP`}
+              </span>
+            </div>
+            <button type="button" class="hub-close" id="btn-close-modal" aria-label="Close">✕</button>
+          </div>
+
+          <div class="avatar-frames-progress-wrap" style="margin-bottom:14px;">
+            <div class="avatar-frames-progress-track">
+              <div class="avatar-frames-progress-fill" style="width:${xpProgressPct}%;"></div>
+            </div>
+            <span class="avatar-frames-progress-label tabular-num">${Math.min(userXp, CUSTOMIZATION_UNLOCK_XP)}/${CUSTOMIZATION_UNLOCK_XP} XP</span>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <button
+              type="button"
+              id="btn-open-avatar-frames"
+              class="settings-customization-row"
+            >
+              <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                ${renderAvatarCircle(
+                  state.profile.avatarKey,
+                  state.profile.username || 'A',
+                  42,
+                  '',
+                  activeFrame ? activeFrame.key : 'frame_1'
+                )}
+                <div style="min-width:0;text-align:left;">
+                  <div style="font-size:15px;font-weight:700;color:var(--text-primary);">Avatar Frames</div>
+                  <div style="font-size:12px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                    ${activeFrame ? escapeHtml(activeFrame.name) : `${BUILT_IN_AVATAR_FRAMES.length} Frames`}
+                  </div>
+                </div>
+              </div>
+              <span style="color:var(--accent-primary);font-size:20px;">›</span>
+            </button>
+
+            <button
+              type="button"
+              id="btn-open-comment-decorations"
+              class="settings-customization-row"
+            >
+              <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                <div class="comment-dec-trigger-thumb compact">
+                  <img src="${previewDec.img}" alt="${escapeHtml(previewDec.name)}" loading="lazy" decoding="async" />
+                </div>
+                <div style="min-width:0;text-align:left;">
+                  <div style="font-size:15px;font-weight:700;color:var(--text-primary);">Comment Decorations</div>
+                  <div style="font-size:12px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                    ${activeDec ? escapeHtml(activeDec.name) : `${BUILT_IN_COMMENT_DECORATIONS.length} Decorations`}
+                  </div>
+                </div>
+              </div>
+              <span style="color:var(--accent-primary);font-size:20px;">›</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   if (state.showAvatarFramesModal) {
     const avPreset = getAvatarPreset(state.profile.avatarKey);
     const activeFrameKey = extractAvatarFrameKey(state.profile.avatarKey);
@@ -14226,84 +14275,19 @@ function renderModals() {
     return `
       <div class="modal-backdrop" id="modal-backdrop">
         <div class="modal-sheet comment-dec-modal-sheet" onclick="event.stopPropagation()">
-          <div class="avatar-frames-header" style="align-items:center;">
-            <div>
-              <div class="micro-label" style="color:var(--accent-primary);letter-spacing:2px;">CHAT &amp; COMMENTS CUSTOMIZATION</div>
-              <h3 class="serif-heading" style="font-size:25px;margin-top:2px;">Comment Decorations</h3>
+          <div class="avatar-frames-header" style="align-items:center;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <h3 class="serif-heading" style="font-size:24px;margin:0;">Comment Decorations</h3>
+              <span class="avatar-frames-status-pill ${isUnlocked ? 'unlocked' : 'locked'}">
+                ${isUnlocked ? `★ UNLOCKED` : `🔒 ${userXp} / ${CUSTOMIZATION_UNLOCK_XP} XP`}
+              </span>
             </div>
             <button type="button" class="hub-close" id="btn-close-modal" aria-label="Close">✕</button>
           </div>
 
-          <div class="comment-dec-xp-row">
-            <div style="min-width:0;">
-              <div style="font-size:13px;font-weight:700;color:var(--text-primary);">
-                ${
-                  isUnlocked
-                    ? `All ${BUILT_IN_COMMENT_DECORATIONS.length} Comment Decorations Unlocked`
-                    : `50 XP Required to Equip (${remainingXp} XP remaining)`
-                }
-              </div>
-              <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px;">
-                ${
-                  equippedDec
-                    ? `Currently equipped: ${escapeHtml(equippedDec.name)}`
-                    : 'Currently using standard undecorated messages'
-                }
-              </div>
-            </div>
-            <span class="avatar-frames-status-pill ${isUnlocked ? 'unlocked' : 'locked'}">
-              ${isUnlocked ? `★ ${userXp} XP • UNLOCKED` : `🔒 ${userXp} / ${CUSTOMIZATION_UNLOCK_XP} XP`}
-            </span>
-          </div>
-
-          <div class="avatar-frames-progress-wrap" style="margin-bottom:14px;">
-            <div class="avatar-frames-progress-track">
-              <div class="avatar-frames-progress-fill" style="width:${xpProgressPct}%;"></div>
-            </div>
-            <span class="avatar-frames-progress-label tabular-num">${Math.min(userXp, CUSTOMIZATION_UNLOCK_XP)}/${CUSTOMIZATION_UNLOCK_XP} XP</span>
-          </div>
-
           <div class="comment-dec-live-preview-box">
-            <div class="comment-dec-live-preview-head">
-              <div>
-                <div class="micro-label" style="color:var(--accent-primary);letter-spacing:1.4px;">LIVE DUAL-PERSPECTIVE PREVIEW</div>
-                <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">
-                  ${
-                    previewDec
-                      ? `Previewing <strong>${escapeHtml(previewDec.name)}</strong> — ${escapeHtml(previewDec.subtitle)}`
-                      : 'Previewing <strong>None</strong> — Default clean message style'
-                  }
-                </div>
-              </div>
-              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                ${
-                  equippedDecId
-                    ? `<button type="button" class="btn-secondary" data-equip-comment-dec="" style="height:34px;padding:0 12px;font-size:12px;">Remove</button>`
-                    : ''
-                }
-                <button
-                  type="button"
-                  class="btn-primary"
-                  data-equip-comment-dec="${escapeHtml(previewDecId || '')}"
-                  style="height:34px;padding:0 14px;font-size:12px;"
-                  ${isPreviewCurrentlyEquipped ? 'disabled' : ''}
-                >
-                  ${
-                    isPreviewCurrentlyEquipped
-                      ? '✓ Equipped'
-                      : !previewDecId
-                      ? 'Use Undecorated'
-                      : isUnlocked
-                      ? 'Equip Decoration'
-                      : `🔒 Unlock at ${CUSTOMIZATION_UNLOCK_XP} XP`
-                  }
-                </button>
-              </div>
-            </div>
-
             <div class="comment-dec-preview-lanes">
               <div class="comment-dec-preview-lane">
-                <div class="comment-dec-lane-label">Your View (Author • Right, Original)</div>
                 <div class="c-msg mine ${previewDec ? 'has-dec-msg' : ''}" style="margin:0;">
                   <div class="c-msg-avatar-wrap">${renderAvatarCircle(state.profile.avatarKey, displayName, 30)}</div>
                   <div class="c-bubble-wrap">
@@ -14315,14 +14299,13 @@ function renderModals() {
                       authorUserId: previewAuthorId,
                       viewerUserId: previewAuthorId,
                       decorationId: previewDecId,
-                      innerHtml: `<div class="c-bubble-body-text">That finale animation was unreal! Ready for next week's episode.</div>`
+                      innerHtml: `<div class="c-bubble-body-text">That finale animation was unreal!</div>`
                     })}
                   </div>
                 </div>
               </div>
 
               <div class="comment-dec-preview-lane">
-                <div class="comment-dec-lane-label">Other Viewer's View (Left, Mirrored Artwork)</div>
                 <div class="c-msg ${previewDec ? 'has-dec-msg' : ''}" style="margin:0;">
                   <div class="c-msg-avatar-wrap">${renderAvatarCircle(state.profile.avatarKey, displayName, 30)}</div>
                   <div class="c-bubble-wrap">
@@ -14334,11 +14317,36 @@ function renderModals() {
                       authorUserId: previewAuthorId,
                       viewerUserId: previewOtherViewerId,
                       decorationId: previewDecId,
-                      innerHtml: `<div class="c-bubble-body-text">That finale animation was unreal! Ready for next week's episode.</div>`
+                      innerHtml: `<div class="c-bubble-body-text">That finale animation was unreal!</div>`
                     })}
                   </div>
                 </div>
               </div>
+            </div>
+
+            <div class="comment-dec-live-preview-actions">
+              ${
+                equippedDecId
+                  ? `<button type="button" class="btn-secondary" data-equip-comment-dec="" style="height:34px;padding:0 12px;font-size:12px;">Remove</button>`
+                  : ''
+              }
+              <button
+                type="button"
+                class="btn-primary"
+                data-equip-comment-dec="${escapeHtml(previewDecId || '')}"
+                style="height:34px;padding:0 16px;font-size:12px;"
+                ${isPreviewCurrentlyEquipped ? 'disabled' : ''}
+              >
+                ${
+                  isPreviewCurrentlyEquipped
+                    ? '✓ Equipped'
+                    : !previewDecId
+                    ? 'Use None'
+                    : isUnlocked
+                    ? 'Equip'
+                    : `🔒 ${CUSTOMIZATION_UNLOCK_XP} XP`
+                }
+              </button>
             </div>
           </div>
 
@@ -14349,14 +14357,11 @@ function renderModals() {
               data-preview-comment-dec=""
             >
               <div class="comment-dec-card-art is-none">
-                <span>Clean Default Bubble</span>
+                <span>None</span>
               </div>
               <div class="comment-dec-card-meta">
-                <div>
-                  <div class="comment-dec-card-name">None (Undecorated)</div>
-                  <div class="comment-dec-card-sub">Standard message bubble</div>
-                </div>
-                ${!equippedDecId ? `<span class="comment-dec-pill equipped">Equipped</span>` : ''}
+                <div class="comment-dec-card-name">None</div>
+                ${!equippedDecId ? `<span class="comment-dec-pill equipped">✓</span>` : ''}
               </div>
             </button>
 
@@ -17192,11 +17197,20 @@ function bindAppEvents() {
   // Profile & Settings events
   const openAv = document.getElementById('btn-open-avatar-modal');
   if (openAv) openAv.onclick = () => { state.showAvatarModal = true; renderApp(); };
+  const openCustomProf = document.getElementById('btn-open-custom-profile');
+  if (openCustomProf) openCustomProf.onclick = () => { state.showCustomProfileModal = true; renderApp(); };
   const openAvFrames = document.getElementById('btn-open-avatar-frames');
-  if (openAvFrames) openAvFrames.onclick = () => { state.showAvatarFramesModal = true; renderApp(); };
+  if (openAvFrames) {
+    openAvFrames.onclick = () => {
+      state.showCustomProfileModal = false;
+      state.showAvatarFramesModal = true;
+      renderApp();
+    };
+  }
   const openCommentDecs = document.getElementById('btn-open-comment-decorations');
   if (openCommentDecs) {
     openCommentDecs.onclick = () => {
+      state.showCustomProfileModal = false;
       state.commentDecorationPreviewId =
         normalizeCommentDecorationId(state.profile.commentDecorationId) || BUILT_IN_COMMENT_DECORATIONS[0].id;
       state.showCommentDecorationsModal = true;
@@ -17986,6 +18000,7 @@ function bindAppEvents() {
   const closeModals = () => {
     state.quickEditAnime = null;
     state.showAvatarModal = false;
+    state.showCustomProfileModal = false;
     state.showAvatarFramesModal = false;
     state.showCommentDecorationsModal = false;
     state.showProfileEditModal = false;
