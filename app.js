@@ -1726,6 +1726,13 @@ function normalizeAvatarCompositeKey(rawKey, rawUrl = '', rawFrame = '') {
   return frame ? `${base}|${frame}` : base;
 }
 
+function parseCompositeAvatarKey(rawKey, rawUrl = '', rawFrame = '') {
+  return {
+    baseKey: normalizeAvatarKey(rawKey, rawUrl),
+    frameKey: extractAvatarFrameKey(rawKey, rawUrl, rawFrame)
+  };
+}
+
 function getAvatarFramePreset(avatarKey, avatarUrl = '', rawFrame = '') {
   const fKey = extractAvatarFrameKey(avatarKey, avatarUrl, rawFrame);
   if (!fKey) return null;
@@ -3431,33 +3438,115 @@ function resolveCommunityTemplateGroupForAnime(animeId, options = {}) {
   };
 }
 
+const TEMPLATE_ANIME_META_CACHE = new Map();
+
+async function fetchAnimeMetaForTemplate(animeId) {
+  const aid = Number(animeId || 0);
+  if (!aid) return null;
+  if (TEMPLATE_ANIME_META_CACHE.has(aid)) {
+    return TEMPLATE_ANIME_META_CACHE.get(aid);
+  }
+  try {
+    const query = `
+      query ($id: Int) {
+        Media(id: $id, type: ANIME) {
+          id
+          format
+          episodes
+          duration
+          status
+          season
+          seasonYear
+          genres
+          startDate { year month day }
+          coverImage { extraLarge large medium }
+          title { english romaji native }
+        }
+      }
+    `;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 4500) : null;
+    const resp = await fetch('https://graphql.anilist.co', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ query, variables: { id: aid } }),
+      signal: controller ? controller.signal : undefined
+    });
+    if (timer) clearTimeout(timer);
+    if (!resp.ok) return null;
+    const json = await resp.json().catch(() => null);
+    const media = json?.data?.Media || null;
+    if (media) {
+      TEMPLATE_ANIME_META_CACHE.set(aid, media);
+    }
+    return media;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function decodeImageBlobToElement(blob) {
+  if (!blob || !blob.size) return null;
+  const objUrl = URL.createObjectURL(blob);
+  const img = await new Promise((resolve) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => resolve(null);
+    el.src = objUrl;
+  });
+  setTimeout(() => {
+    try { URL.revokeObjectURL(objUrl); } catch (_) {}
+  }, 5000);
+  return img && img.naturalWidth > 0 ? img : null;
+}
+
+async function fetchImageElementViaUrl(targetUrl, fetchOpts = {}) {
+  try {
+    const resp = await fetch(targetUrl, fetchOpts);
+    if (!resp.ok) return null;
+    const ct = String(resp.headers.get('content-type') || '').toLowerCase();
+    if (ct && !ct.startsWith('image/') && !ct.includes('octet-stream')) return null;
+    const blob = await resp.blob();
+    return await decodeImageBlobToElement(blob);
+  } catch (_) {
+    return null;
+  }
+}
+
 async function loadCanvasSafeImage(url) {
   const cleanUrl = String(url || '').trim();
   if (!cleanUrl) return null;
-  // First attempt fetching as blob so external CDN images never taint the canvas
-  try {
-    const resp = await fetch(cleanUrl, { mode: 'cors', credentials: 'omit' });
-    if (resp.ok) {
-      const blob = await resp.blob();
-      const objUrl = URL.createObjectURL(blob);
-      const img = await new Promise((resolve) => {
-        const el = new Image();
-        el.onload = () => resolve(el);
-        el.onerror = () => resolve(null);
-        el.src = objUrl;
-      });
-      setTimeout(() => {
-        try { URL.revokeObjectURL(objUrl); } catch (_) {}
-      }, 5000);
-      if (img) return img;
-    }
-  } catch (_) {}
 
-  // Fallback for same-origin assets
+  const isExternalHttp = /^https?:\/\//i.test(cleanUrl);
+  const isSameOrigin =
+    !isExternalHttp ||
+    (typeof window !== 'undefined' && cleanUrl.startsWith(window.location.origin + '/'));
+
+  if (isSameOrigin) {
+    const localImg = await fetchImageElementViaUrl(cleanUrl, { credentials: 'same-origin' });
+    if (localImg) return localImg;
+  } else {
+    // 1. Same-origin Cloudflare Pages/Worker image proxy (guarantees CORS-safe anime posters)
+    const proxyUrl = `/api/image-proxy?url=${encodeURIComponent(cleanUrl)}`;
+    const proxiedImg = await fetchImageElementViaUrl(proxyUrl, { credentials: 'same-origin' });
+    if (proxiedImg) return proxiedImg;
+
+    // 2. Direct CORS fetch (for CDNs that expose Access-Control-Allow-Origin)
+    const directImg = await fetchImageElementViaUrl(cleanUrl, { mode: 'cors', credentials: 'omit' });
+    if (directImg) return directImg;
+
+    // 3. Public CORS-safe image proxy fallback so external anime posters never fail even locally
+    const stripped = cleanUrl.replace(/^https?:\/\//i, '');
+    const wsrvUrl = `https://wsrv.nl/?url=${encodeURIComponent(stripped)}&output=png`;
+    const wsrvImg = await fetchImageElementViaUrl(wsrvUrl, { mode: 'cors', credentials: 'omit' });
+    if (wsrvImg) return wsrvImg;
+  }
+
+  // Final fallback for same-origin/CORS-enabled assets
   return new Promise((resolve) => {
     const el = new Image();
     el.crossOrigin = 'anonymous';
-    el.onload = () => resolve(el);
+    el.onload = () => resolve(el.naturalWidth > 0 ? el : null);
     el.onerror = () => resolve(null);
     el.src = cleanUrl;
   });
@@ -3611,15 +3700,35 @@ async function renderCommunityTemplateToPngBlob(grp) {
     };
   });
 
+  // Ensure we always have a valid anime poster URL before rendering (fallback to AniList if missing)
+  let resolvedPosterUrl = String(grp.anime_cover_image || '').trim();
+  if (!resolvedPosterUrl && grp.anime_id) {
+    const meta = await fetchAnimeMetaForTemplate(grp.anime_id);
+    resolvedPosterUrl = String(
+      meta?.coverImage?.extraLarge || meta?.coverImage?.large || meta?.coverImage?.medium || ''
+    ).trim();
+  }
+
   // Preload poster, character decoration artwork, and contributor avatars/frames in parallel
-  const [posterImg, decArtworkImg, ...contributorImgs] = await Promise.all([
-    loadCanvasSafeImage(grp.anime_cover_image),
+  let [posterImg, decArtworkImg, ...contributorImgs] = await Promise.all([
+    loadCanvasSafeImage(resolvedPosterUrl),
     leadDec && displayMode === 'FULL' ? loadCanvasSafeImage(leadDec.img) : Promise.resolve(null),
     ...visibleContributors.flatMap((c) => [
       loadCanvasSafeImage(c.avatarPreset?.img),
       c.framePreset ? loadCanvasSafeImage(c.framePreset.img) : Promise.resolve(null)
     ])
   ]);
+
+  // If the stored poster URL failed to load (e.g. expired CDN link), fetch fresh cover from AniList and retry once
+  if (!posterImg && grp.anime_id) {
+    const freshMeta = await fetchAnimeMetaForTemplate(grp.anime_id);
+    const freshCover = String(
+      freshMeta?.coverImage?.extraLarge || freshMeta?.coverImage?.large || freshMeta?.coverImage?.medium || ''
+    ).trim();
+    if (freshCover && freshCover !== resolvedPosterUrl) {
+      posterImg = await loadCanvasSafeImage(freshCover);
+    }
+  }
 
   const width = 560;
   const padX = 22;
@@ -4055,28 +4164,90 @@ async function shareCommunityTemplate(animeId, options = {}) {
   }
 }
 
-async function executeDiscordRecommendationSlashCommand(activeAnime) {
+async function executeDiscordRecommendationSlashCommand(activeAnime, commandText = '/recommend') {
   if (!state.session || !activeAnime) return;
+  const cleanCommandText = String(commandText || '/recommend').trim() || '/recommend';
   state.discussion.submitting = true;
   state.discussion.error = '';
   state.discussion.success = '';
   renderApp();
 
   try {
-    const grp = resolveCommunityTemplateGroupForAnime(activeAnime.animeId, {
+    const aid = Number(activeAnime.animeId);
+    const grp = resolveCommunityTemplateGroupForAnime(aid, {
       preferredUserId: state.session.userId,
       animeFallback: activeAnime
     });
     if (!grp) {
       throw new Error('Could not resolve anime template for this live chat.');
     }
+
+    // Fetch rich AniList metadata (format, episodes, movie duration, release date, status, genres)
+    // and ensure coverImage is always fresh for the template PNG
+    const [aniMeta] = await Promise.all([fetchAnimeMetaForTemplate(aid)]);
+    if (!grp.anime_cover_image && aniMeta?.coverImage) {
+      grp.anime_cover_image =
+        aniMeta.coverImage.extraLarge || aniMeta.coverImage.large || aniMeta.coverImage.medium || '';
+    }
+
+    const lead = grp.lead_review || (grp.reviews && grp.reviews[0]) || {};
+    const leadDecId = resolveAuthorEffectiveDecorationId(lead.user_id, lead.comment_decoration_id);
+    const leadDec = getCommentDecorationDisplayMode() === 'CLASSIC' ? null : getCommentDecorationPreset(leadDecId);
+    const accentColorHex = leadDec?.accent || getComputedStyle(document.documentElement).getPropertyValue('--accent-primary').trim() || '#E5C180';
+
+    const vaultMatch = (state.vault || []).find((v) => Number(v.animeId) === aid);
+    const detailMatch = state.detailAnime && Number(state.detailAnime.animeId) === aid ? state.detailAnime : null;
+    const animeInfo = {
+      format: aniMeta?.format || detailMatch?.format || vaultMatch?.format || activeAnime?.format || null,
+      episodes: aniMeta?.episodes ?? detailMatch?.episodes ?? vaultMatch?.totalEpisodes ?? activeAnime?.episodes ?? null,
+      duration: aniMeta?.duration ?? detailMatch?.duration ?? null,
+      status: aniMeta?.status || detailMatch?.status || null,
+      season: aniMeta?.season || detailMatch?.season || null,
+      seasonYear: aniMeta?.seasonYear ?? detailMatch?.seasonYear ?? null,
+      startDate: aniMeta?.startDate || detailMatch?.startDate || null,
+      genres:
+        (Array.isArray(aniMeta?.genres) && aniMeta.genres.length ? aniMeta.genres : null) ||
+        (Array.isArray(grp.genres) && grp.genres.length ? grp.genres : null) ||
+        []
+    };
+
     const pngBlob = await renderCommunityTemplateToPngBlob(grp);
     const imageBase64 = await blobToBase64String(pngBlob);
 
     await supabaseRequest('/functions/v1/discord-recommend', 'POST', {
-      anime_id: Number(activeAnime.animeId),
-      image_base64: imageBase64
+      anime_id: aid,
+      image_base64: imageBase64,
+      accent_color: accentColorHex,
+      anime_info: animeInfo
     });
+
+    // Also record the user's slash command message in the active Live Chat so it shows immediately
+    // for the sender and everyone else in the room
+    try {
+      const chatRes = await supabaseRequest('/rest/v1/rpc/create_anime_comment', 'POST', {
+        p_anime_id: aid,
+        p_content: cleanCommandText,
+        p_anime_title: activeAnime.titleEnglish || activeAnime.title || grp.anime_title || 'Anime',
+        p_anime_cover: activeAnime.coverImage || grp.anime_cover_image || '',
+        p_tagged_user_ids: [],
+        p_reply_to: null
+      });
+      const created = chatRes?.comment || chatRes;
+      if (created && created.id) {
+        const normalized = flattenDiscussionMessages([{ ...created, threads: [] }])[0];
+        if (normalized) {
+          state.discussion.comments = [
+            normalized,
+            ...state.discussion.comments.filter((c) => c.id !== normalized.id)
+          ];
+        }
+        state.discussion.totalComments = Number(
+          chatRes?.total_comments ?? Math.max(state.discussion.comments.length, state.discussion.totalComments + 1)
+        );
+      }
+    } catch (_) {
+      // Discord post already succeeded even if live chat echo fails transiently
+    }
 
     state.discussion.success = 'Recommendation shared to Discord!';
     showToast('Recommendation shared to Discord!');
@@ -10418,7 +10589,7 @@ async function postAnimeComment() {
     state.discussion.draft = '';
     state.discussion.commentTags = [];
     state.discussion.activeReplyTarget = null;
-    await executeDiscordRecommendationSlashCommand(activeAnime);
+    await executeDiscordRecommendationSlashCommand(activeAnime, body);
     return;
   }
   const check = validateContentMentions(body, taggedIds.length);
@@ -14063,6 +14234,11 @@ function renderAnimeDiscussionSection(anime, options = {}) {
                                   innerHtml: `
                                     ${quoteButtonHtml(false)}
                                     <div class="c-bubble-body-text">${renderMentionHighlightedHtml(rawBody)}</div>
+                                    ${
+                                      isDiscordRecommendSlashCommand(rawBody)
+                                        ? `<div style="margin-top:6px;display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:700;letter-spacing:0.02em;background:rgba(var(--accent-rgb),0.16);border:1px solid rgba(var(--accent-rgb),0.36);color:var(--accent-primary);">✦ Shared to Discord</div>`
+                                        : ''
+                                    }
                                   `
                                 })}
                                 ${renderMentionsDisplayHtml(c.mentions)}
