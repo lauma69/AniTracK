@@ -3602,9 +3602,8 @@ async function renderCommunityTemplateToPngBlob(grp) {
     const resolvedAvKey = isOwnRev
       ? (state.profile.avatarKey || cachedP?.avatar_key || r.avatar_key || 'avatar_1')
       : (cachedP?.avatar_key || r.avatar_key || 'avatar_1');
-    const parsed = parseCompositeAvatarKey(resolvedAvKey);
-    const avatarPreset = getAvatarPreset(parsed.baseKey);
-    const framePreset = getAvatarFramePreset(resolvedAvKey);
+    const avatarPreset = getAvatarPreset(resolvedAvKey, r.avatar_url || '');
+    const framePreset = getAvatarFramePreset(resolvedAvKey, r.avatar_url || '');
     return {
       username: r.username || 'Member',
       avatarPreset,

@@ -106,42 +106,74 @@ async function discordApiGet(path: string, botToken: string): Promise<{ ok: bool
   return { ok: resp.ok, status: resp.status, data };
 }
 
+function hasSignedAdminPermission(signedPermissions?: string): boolean {
+  if (!signedPermissions) return false;
+  try {
+    return (BigInt(signedPermissions) & PERM_ADMINISTRATOR) === PERM_ADMINISTRATOR;
+  } catch (_) {
+    return false;
+  }
+}
+
 /**
- * Authoritatively verifies whether `discordUserId` is the Discord server owner
- * OR holds the Administrator permission in `guildId` using Discord's Guild & Member APIs.
+ * Verifies whether `discordUserId` is the Discord server owner OR a server administrator.
+ * Uses Discord's Ed25519-signed `interaction.member.permissions` (which Discord always sets
+ * with ADMINISTRATOR for both server owners and server admins) for instant responses, and
+ * falls back to Discord's live Guild & Member APIs if needed.
  */
 async function verifyGuildOwnerOrAdmin(
   guildId: string,
   discordUserId: string,
   botToken: string,
-  signedInteractionPermissions?: string
+  signedInteractionPermissions?: string,
+  needGuildObject = false
 ): Promise<{ isAuthorized: boolean; isOwner: boolean; isAdmin: boolean; guildOwnerId: string; guild: any; error?: string }> {
+  const signedAdmin = hasSignedAdminPermission(signedInteractionPermissions);
+
+  if (signedAdmin && !needGuildObject) {
+    return {
+      isAuthorized: true,
+      isOwner: false,
+      isAdmin: true,
+      guildOwnerId: discordUserId,
+      guild: null,
+    };
+  }
+
   const guildRes = await discordApiGet(`/guilds/${guildId}`, botToken);
   if (!guildRes.ok || !guildRes.data?.id) {
+    if (signedAdmin && !needGuildObject) {
+      return {
+        isAuthorized: true,
+        isOwner: false,
+        isAdmin: true,
+        guildOwnerId: discordUserId,
+        guild: null,
+      };
+    }
     return {
       isAuthorized: false,
       isOwner: false,
       isAdmin: false,
       guildOwnerId: "",
       guild: null,
-      error: "Unable to verify Discord server permissions via Discord API. Ensure the bot is installed in this server.",
+      error: "Unable to access this Discord server via Discord API. Ensure the bot is invited to this server and DISCORD_BOT_TOKEN is valid.",
     };
   }
 
   const guild = guildRes.data;
   const actualOwnerId = String(guild.owner_id || "");
   const isOwner = Boolean(actualOwnerId && actualOwnerId === discordUserId);
-  if (isOwner) {
+  if (isOwner || signedAdmin) {
     return {
       isAuthorized: true,
-      isOwner: true,
+      isOwner,
       isAdmin: true,
-      guildOwnerId: actualOwnerId,
+      guildOwnerId: actualOwnerId || discordUserId,
       guild,
     };
   }
 
-  // Authoritatively inspect the user's current guild roles via Discord REST API
   let isAdmin = false;
   const memberRes = await discordApiGet(`/guilds/${guildId}/members/${discordUserId}`, botToken);
   if (memberRes.ok && memberRes.data) {
@@ -157,14 +189,6 @@ async function verifyGuildOwnerOrAdmin(
       }
     }
     isAdmin = (memberPerms & PERM_ADMINISTRATOR) === PERM_ADMINISTRATOR;
-  } else if (signedInteractionPermissions) {
-    // Fallback to Ed25519-verified Discord interaction member permissions bitfield
-    try {
-      const signedPerms = BigInt(signedInteractionPermissions);
-      isAdmin = (signedPerms & PERM_ADMINISTRATOR) === PERM_ADMINISTRATOR;
-    } catch (_) {
-      isAdmin = false;
-    }
   }
 
   return {
@@ -188,9 +212,11 @@ async function validateBotChannelAndRolePermissions(
   applicationId: string
 ): Promise<{ valid: boolean; missing: string[]; error?: string }> {
   const guildId = String(guild.id);
+  const meRes = await discordApiGet(`/users/@me`, botToken);
+  const resolvedBotId = String(meRes.data?.id || applicationId || "").trim();
   const [channelRes, botMemberRes] = await Promise.all([
     discordApiGet(`/channels/${channelId}`, botToken),
-    discordApiGet(`/guilds/${guildId}/members/${applicationId}`, botToken),
+    discordApiGet(`/guilds/${guildId}/members/${resolvedBotId}`, botToken),
   ]);
 
   if (!channelRes.ok || !channelRes.data?.id) {
@@ -385,7 +411,7 @@ serve(async (req: Request) => {
   }
 
   const publicKey = (Deno.env.get("DISCORD_PUBLIC_KEY") || "").trim();
-  const botToken = (Deno.env.get("DISCORD_BOT_TOKEN") || "").trim();
+  const botToken = (Deno.env.get("DISCORD_BOT_TOKEN") || "").trim().replace(/^Bot\s+/i, "");
   const supabaseUrl = (Deno.env.get("SUPABASE_URL") || "").trim();
   const supabaseServiceKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "").trim();
 
@@ -484,7 +510,8 @@ serve(async (req: Request) => {
       guildId,
       discordUserId,
       botToken,
-      interaction.member?.permissions
+      interaction.member?.permissions,
+      customId === "au_setup_save_btn"
     );
     if (authCheck.error) {
       return ephemeralMessage(`⚠️ ${authCheck.error}`);

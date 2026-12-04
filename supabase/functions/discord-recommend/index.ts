@@ -81,7 +81,7 @@ serve(async (req: Request) => {
   const supabaseUrl = (Deno.env.get("SUPABASE_URL") || "").trim();
   const supabaseAnonKey = (Deno.env.get("SUPABASE_ANON_KEY") || "").trim();
   const supabaseServiceKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "").trim();
-  const botToken = (Deno.env.get("DISCORD_BOT_TOKEN") || "").trim();
+  const botToken = (Deno.env.get("DISCORD_BOT_TOKEN") || "").trim().replace(/^Bot\s+/i, "");
   const websiteUrl = (Deno.env.get("ANIME_UNIVERSE_WEBSITE_URL") || DEFAULT_WEBSITE_URL).trim();
 
   if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey) {
