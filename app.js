@@ -5298,6 +5298,13 @@ async function executeDiscordRecommendationSlashCommand(activeAnime, commandText
       season: aniMeta?.season || detailMatch?.season || null,
       seasonYear: aniMeta?.seasonYear ?? detailMatch?.seasonYear ?? null,
       startDate: aniMeta?.startDate || detailMatch?.startDate || null,
+      average_score: aniMeta?.averageScore ?? null,
+      description: aniMeta?.description || detailMatch?.description || activeAnime?.description || '',
+      native_title: aniMeta?.title?.native || '',
+      romaji_title: aniMeta?.title?.romaji || '',
+      cover_image: grp.anime_cover_image || activeAnime?.coverImage || '',
+      banner_image: aniMeta?.bannerImage || detailMatch?.bannerImage || '',
+      is_adult: Boolean(grp.is_adult),
       trailer_url: trailerUrl,
       genres:
         (Array.isArray(aniMeta?.genres) && aniMeta.genres.length ? aniMeta.genres : null) ||
@@ -5305,42 +5312,16 @@ async function executeDiscordRecommendationSlashCommand(activeAnime, commandText
         []
     };
 
-    // Export crisp 1350x1230 HD JPEG (~220 KB) so payload stays far below Supabase's 2MB Edge Function limit.
-    // If an older server deployment only accepts PNG, automatically retry with a compact <900KB PNG.
-    const jpegBlob = await renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta, detailMatch || activeAnime, {
-      format: 'jpeg',
-      scale: 1.5,
-      quality: 0.90
+    await supabaseRequest('/functions/v1/discord-recommend', 'POST', {
+      anime_id: aid,
+      anime_title: resolvedTitle,
+      anime_cover: grp.anime_cover_image || activeAnime?.coverImage || '',
+      anime_banner: aniMeta?.bannerImage || detailMatch?.bannerImage || '',
+      accent_color: accentColorHex,
+      user_rating10: grp.average_rating10 ? Number(grp.average_rating10) : 0,
+      user_review_note: String(lead.review_notes || '').trim(),
+      anime_info: animeInfo
     });
-    const imageBase64 = await blobToBase64String(jpegBlob);
-
-    try {
-      await supabaseRequest('/functions/v1/discord-recommend', 'POST', {
-        anime_id: aid,
-        anime_title: resolvedTitle,
-        image_base64: imageBase64,
-        accent_color: accentColorHex,
-        anime_info: animeInfo
-      });
-    } catch (postErr) {
-      const errMsg = String(postErr?.message || '').toLowerCase();
-      if (errMsg.includes('png') || errMsg.includes('invalid')) {
-        const compactPng = await renderDiscordRecommendationTemplateToPngBlob(grp, aniMeta, detailMatch || activeAnime, {
-          format: 'png',
-          scale: 0.80
-        });
-        const compactPngBase64 = await blobToBase64String(compactPng);
-        await supabaseRequest('/functions/v1/discord-recommend', 'POST', {
-          anime_id: aid,
-          anime_title: resolvedTitle,
-          image_base64: compactPngBase64,
-          accent_color: accentColorHex,
-          anime_info: animeInfo
-        });
-      } else {
-        throw postErr;
-      }
-    }
 
     // Also record the user's slash command message in the active Live Chat so it shows immediately
     // for the sender and everyone else in the room

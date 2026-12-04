@@ -17,7 +17,7 @@ const ALLOWED_HOSTS = [
   "crunchyroll.com","vrv.co","imgur.com","cloudinary.com","googleusercontent.com",
   "shikimori.one","hdslb.com","bilibili.com","qpic.cn","qq.com","doubanio.com",
 ];
-const FIELDS = `id idMal format episodes duration status season seasonYear genres trailer{id site} startDate{year month day} coverImage{extraLarge large medium}`;
+const FIELDS = `id idMal format episodes duration status season seasonYear averageScore genres isAdult description(asHtml:false) bannerImage trailer{id site} startDate{year month day} coverImage{extraLarge large medium} title{english romaji native}`;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -62,26 +62,23 @@ async function fetchPosterDataUrl(rawUrl: string): Promise<string | null> {
   } catch { return null; }
 }
 
-function decodeTemplateImage(b64: string): { bytes: Uint8Array; mime: string; ext: string } | null {
-  try {
-    const c = b64.trim().replace(/^data:image\/[a-z0-9.+-]+;base64,/i, "").replace(/\s+/g, "");
-    if (!c || c.length > 10 * 1024 * 1024) return null;
-    const bin = atob(c);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    if (out.length < 64) return null;
-    if (out[0] === 0x89 && out[1] === 0x50 && out[2] === 0x4e && out[3] === 0x47) {
-      return { bytes: out, mime: "image/png", ext: "png" };
-    }
-    if (out[0] === 0xff && out[1] === 0xd8 && out[2] === 0xff) {
-      return { bytes: out, mime: "image/jpeg", ext: "jpg" };
-    }
-    if (out[0] === 0x52 && out[1] === 0x49 && out[2] === 0x46 && out[3] === 0x46 &&
-        out[8] === 0x57 && out[9] === 0x45 && out[10] === 0x42 && out[11] === 0x50) {
-      return { bytes: out, mime: "image/webp", ext: "webp" };
-    }
-    return null;
-  } catch { return null; }
+function cleanHttpUrl(raw: unknown): string {
+  const s = String(raw || "").trim().replace(/^http:\/\//i, "https://");
+  return /^https:\/\/[^\s]+$/i.test(s) ? s : "";
+}
+
+function stripHtml(raw: unknown): string {
+  return String(raw || "")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<\/p>/gi, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#039;|&apos;/gi, "'")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 async function queryAniList(query: string, variables: Record<string, unknown>): Promise<any | null> {
@@ -123,43 +120,26 @@ async function fetchJikanPoster(id: number): Promise<string> {
     clearTimeout(t);
     if (!r.ok) return "";
     const imgs = (await r.json().catch(() => null))?.data?.images;
-    return String(imgs?.jpg?.large_image_url || imgs?.jpg?.image_url || imgs?.webp?.large_image_url || "").trim();
+    return cleanHttpUrl(imgs?.jpg?.large_image_url || imgs?.jpg?.image_url || imgs?.webp?.large_image_url || "");
   } catch { return ""; }
 }
 
-function buildInfoText(info: any, siteUrl: string): string {
-  const fmtMap: Record<string, string> = { TV: "TV Series", TV_SHORT: "TV Short", MOVIE: "Movie", SPECIAL: "Special", OVA: "OVA", ONA: "ONA", MUSIC: "Music" };
-  const stMap: Record<string, string> = { FINISHED: "Finished", RELEASING: "Airing", NOT_YET_RELEASED: "Upcoming", CANCELLED: "Cancelled", HIATUS: "Hiatus" };
-  const rawFmt = String(info?.format || "").trim().toUpperCase();
-  const isMovie = rawFmt === "MOVIE";
-  const fmt = fmtMap[rawFmt] || (rawFmt ? rawFmt.replace(/_/g, " ") : "");
-  const eps = Number(info?.episodes || 0);
-  const mins = Number(info?.duration || 0);
-  const dur = mins > 0 ? (isMovie && mins >= 60 ? `${Math.floor(mins / 60)}h${mins % 60 ? ` ${mins % 60}m` : ""}` : `${mins} min`) : "";
-  const y = Number(info?.startDate?.year || 0), m = Number(info?.startDate?.month || 0), d = Number(info?.startDate?.day || 0);
-  const datePart = y > 0 ? (m >= 1 && m <= 12 ? (d > 0 ? `${MONTHS[m - 1]} ${d}, ${y}` : `${MONTHS[m - 1]} ${y}`) : `${y}`) : "";
-  const sRaw = String(info?.season || "").trim().toUpperCase();
-  const sPart = sRaw && Number(info?.seasonYear || 0) > 0 ? `${sRaw[0]}${sRaw.slice(1).toLowerCase()} ${info.seasonYear}` : "";
-  const rel = datePart && sPart ? `${datePart} (${sPart})` : (datePart || sPart);
-  const st = stMap[String(info?.status || "").trim().toUpperCase()] || "";
-  const genres = Array.isArray(info?.genres) ? info.genres.map((g: unknown) => String(g || "").trim()).filter(Boolean).slice(0, 4) : [];
+function formatDuration(minsRaw: unknown, isMovie: boolean): string {
+  const mins = Number(minsRaw || 0);
+  if (!Number.isFinite(mins) || mins <= 0) return "";
+  if (isMovie && mins >= 60) {
+    const h = Math.floor(mins / 60), m = mins % 60;
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  return `${mins} min`;
+}
 
-  const lines: string[] = [];
-  const r1: string[] = [];
-  if (fmt) r1.push(`**Type:** ${fmt}`);
-  if (isMovie && dur) r1.push(`**Runtime:** ${dur}`);
-  else if (!isMovie && eps > 0) r1.push(`**Episodes:** ${eps}${dur ? ` (${dur}/ep)` : ""}`);
-  else if (dur) r1.push(`**Duration:** ${dur}/ep`);
-  if (r1.length) lines.push(r1.join("  •  "));
-  const r2: string[] = [];
-  if (rel) r2.push(`**Released:** ${rel}`);
-  if (st) r2.push(`**Status:** ${st}`);
-  if (r2.length) lines.push(r2.join("  •  "));
-  if (genres.length) lines.push(`**Genres:** ${genres.join(", ")}`);
-  const trailer = String(info?.trailer_url || "").trim();
-  const links = trailer ? `[Watch Trailer](${trailer})  •  [animeuniverse](${siteUrl})` : `[animeuniverse](${siteUrl})`;
-  lines.push("", links);
-  return lines.join("\n").trim();
+function formatRelease(startDate: any, season: unknown, seasonYear: unknown): string {
+  const y = Number(startDate?.year || 0), m = Number(startDate?.month || 0), d = Number(startDate?.day || 0);
+  const datePart = y > 0 ? (m >= 1 && m <= 12 ? (d > 0 ? `${MONTHS[m - 1]} ${d}, ${y}` : `${MONTHS[m - 1]} ${y}`) : `${y}`) : "";
+  const sRaw = String(season || "").trim().toUpperCase();
+  const sPart = sRaw && Number(seasonYear || 0) > 0 ? `${sRaw[0]}${sRaw.slice(1).toLowerCase()} ${seasonYear}` : "";
+  return datePart && sPart ? `${datePart} (${sPart})` : (datePart || sPart);
 }
 
 serve(async (req: Request) => {
@@ -183,7 +163,7 @@ serve(async (req: Request) => {
     let dataUrl = rawUrl ? await fetchPosterDataUrl(rawUrl) : null;
     if (!dataUrl && ((Number.isFinite(aid) && aid > 0) || titleHint)) {
       const meta = await fetchAniList(aid, titleHint);
-      const fb = String(meta?.coverImage?.extraLarge || meta?.coverImage?.large || meta?.coverImage?.medium || "").trim();
+      const fb = cleanHttpUrl(meta?.coverImage?.extraLarge || meta?.coverImage?.large || meta?.coverImage?.medium);
       if (fb) dataUrl = await fetchPosterDataUrl(fb);
     }
     if (!dataUrl && Number.isFinite(aid) && aid > 0) {
@@ -205,15 +185,15 @@ serve(async (req: Request) => {
   if (authErr || !user?.id) return json({ error: "Invalid or expired session." }, 401);
 
   const animeId = Number(body?.anime_id || body?.animeId || 0);
-  const animeTitle = String(body?.anime_title || body?.animeTitle || "").trim();
-  const decodedImg = decodeTemplateImage(String(body?.image_base64 || body?.imageBase64 || ""));
+  const clientTitle = String(body?.anime_title || body?.animeTitle || "").trim();
   const guildId = String(body?.guild_id || body?.guildId || "").trim();
   const hex = String(body?.accent_color || body?.accentColor || "").trim().replace(/^#/, "");
   const embedColor = /^[0-9a-fA-F]{6}$/.test(hex) ? parseInt(hex, 16) : DEFAULT_COLOR;
   const clientInfo = body?.anime_info && typeof body.anime_info === "object" ? body.anime_info : {};
+  const userRating10 = Number(body?.user_rating10 || clientInfo?.user_rating10 || 0);
+  const userNote = String(body?.user_review_note || clientInfo?.user_review_note || "").trim().slice(0, 320);
 
   if (!Number.isFinite(animeId) || animeId <= 0) return json({ error: "Valid anime_id required." }, 400);
-  if (!decodedImg) return json({ error: "Template image missing or invalid." }, 400);
 
   const dedupeKey = `${user.id}:${animeId}`;
   const now = Date.now();
@@ -227,7 +207,7 @@ serve(async (req: Request) => {
       let q = admin.from("discord_server_configs").select("guild_id,channel_id,role_id").not("channel_id", "is", null).not("role_id", "is", null);
       return guildId ? q.eq("guild_id", guildId) : q;
     })(),
-    fetchAniList(animeId, animeTitle),
+    fetchAniList(animeId, clientTitle),
   ]);
   if (cfgRes.error) return json({ error: "Unable to read Discord server config." }, 500);
 
@@ -237,43 +217,121 @@ serve(async (req: Request) => {
   const username = String(profRes.data?.username || user.user_metadata?.username || user.email?.split("@")[0] || "Member")
     .trim().replace(/[\r\n@`]/g, "").slice(0, 48) || "Member";
 
-  const ytId = aniMeta?.trailer?.site === "youtube" && aniMeta?.trailer?.id ? String(aniMeta.trailer.id).trim() : "";
-  const mergedInfo = {
-    format: aniMeta?.format || clientInfo?.format || null,
-    episodes: aniMeta?.episodes ?? clientInfo?.episodes ?? null,
-    duration: aniMeta?.duration ?? clientInfo?.duration ?? null,
-    status: aniMeta?.status || clientInfo?.status || null,
-    season: aniMeta?.season || clientInfo?.season || null,
-    seasonYear: aniMeta?.seasonYear ?? clientInfo?.seasonYear ?? null,
-    startDate: aniMeta?.startDate || clientInfo?.startDate || null,
-    trailer_url: ytId ? `https://www.youtube.com/watch?v=${ytId}` : (clientInfo?.trailer_url || null),
-    genres: (Array.isArray(aniMeta?.genres) && aniMeta.genres.length ? aniMeta.genres : null) ||
-            (Array.isArray(clientInfo?.genres) && clientInfo.genres.length ? clientInfo.genres : []),
-  };
-  const bottomDesc = buildInfoText(mergedInfo, siteUrl);
-  recentSent.set(dedupeKey, now);
+  let posterUrl = cleanHttpUrl(
+    aniMeta?.coverImage?.extraLarge || aniMeta?.coverImage?.large || aniMeta?.coverImage?.medium ||
+    body?.anime_cover || clientInfo?.cover_image
+  );
+  if (!posterUrl) posterUrl = await fetchJikanPoster(animeId);
+  const bannerUrl = cleanHttpUrl(aniMeta?.bannerImage || body?.anime_banner || clientInfo?.banner_image);
 
-  const fileName = `anime-universe-template-${animeId}.${decodedImg.ext}`;
+  const title = String(
+    aniMeta?.title?.english || clientTitle || aniMeta?.title?.romaji || "Anime Recommendation"
+  ).trim().slice(0, 220);
+  const nativeTitle = String(
+    aniMeta?.title?.native || clientInfo?.native_title ||
+    (aniMeta?.title?.romaji && aniMeta.title.romaji.toLowerCase() !== title.toLowerCase() ? aniMeta.title.romaji : "")
+  ).trim();
+  const isAdult = Boolean(aniMeta?.isAdult || clientInfo?.is_adult);
+
+  const fmtMap: Record<string, string> = { TV: "TV Series", TV_SHORT: "TV Short", MOVIE: "Movie", SPECIAL: "Special", OVA: "OVA", ONA: "ONA", MUSIC: "Music" };
+  const stMap: Record<string, string> = { FINISHED: "✅ Finished", RELEASING: "🟢 Airing", NOT_YET_RELEASED: "🗓️ Upcoming", CANCELLED: "❌ Cancelled", HIATUS: "⏸️ Hiatus" };
+  const rawFmt = String(aniMeta?.format || clientInfo?.format || "").trim().toUpperCase();
+  const isMovie = rawFmt === "MOVIE";
+  const fmtLabel = fmtMap[rawFmt] || (rawFmt ? rawFmt.replace(/_/g, " ") : "Anime");
+  const episodesNum = Number(aniMeta?.episodes ?? clientInfo?.episodes ?? 0);
+  const durLabel = formatDuration(aniMeta?.duration ?? clientInfo?.duration ?? 0, isMovie);
+  const releaseStr = formatRelease(aniMeta?.startDate || clientInfo?.startDate, aniMeta?.season || clientInfo?.season, aniMeta?.seasonYear ?? clientInfo?.seasonYear);
+  const statusLabel = stMap[String(aniMeta?.status || clientInfo?.status || "").trim().toUpperCase()] || "Available";
+  const genres: string[] = (
+    (Array.isArray(aniMeta?.genres) && aniMeta.genres.length ? aniMeta.genres : null) ||
+    (Array.isArray(clientInfo?.genres) && clientInfo.genres.length ? clientInfo.genres : [])
+  ).map((g: unknown) => String(g || "").trim()).filter(Boolean).slice(0, 5);
+
+  const ytId = aniMeta?.trailer?.site === "youtube" && aniMeta?.trailer?.id ? String(aniMeta.trailer.id).trim() : "";
+  const trailerUrl = cleanHttpUrl(ytId ? `https://www.youtube.com/watch?v=${ytId}` : clientInfo?.trailer_url);
+
+  const synopsis = stripHtml(aniMeta?.description || clientInfo?.description || "");
+  const shortSynopsis = synopsis.length > 280 ? `${synopsis.slice(0, 277).trim()}…` : synopsis;
+
+  const aniScore10 = Number(aniMeta?.averageScore || clientInfo?.average_score || 0) / 10;
+  const ratingText = userRating10 > 0
+    ? `★ ${(userRating10 / 2).toFixed(1)} / 5 (${userRating10.toFixed(1)}/10)`
+    : aniScore10 > 0
+    ? `★ ${aniScore10.toFixed(1)} / 10`
+    : "";
+
+  const descParts: string[] = [];
+  if (nativeTitle) descParts.push(`*${nativeTitle}*${isAdult ? "  •  `18+`" : ""}`);
+  else if (isAdult) descParts.push("`18+`");
+  if (shortSynopsis) descParts.push(`> ${shortSynopsis}`);
+  if (userNote) {
+    descParts.push(`\n💬 **${username}'s Note:** *“${userNote}”*`);
+  }
+
+  const fields: Array<{ name: string; value: string; inline?: boolean }> = [
+    { name: "📺 Type", value: fmtLabel, inline: true },
+  ];
+  if (isMovie) {
+    if (durLabel) fields.push({ name: "⏱️ Runtime", value: durLabel, inline: true });
+  } else if (episodesNum > 0) {
+    fields.push({ name: "▶️ Episodes", value: `${episodesNum}${durLabel ? ` (${durLabel}/ep)` : ""}`, inline: true });
+  } else if (durLabel) {
+    fields.push({ name: "⏱️ Duration", value: `${durLabel}/ep`, inline: true });
+  }
+  fields.push({ name: "📡 Status", value: statusLabel, inline: true });
+  if (releaseStr) fields.push({ name: "📅 Released", value: releaseStr, inline: true });
+  if (ratingText) fields.push({ name: "⭐ Rating", value: ratingText, inline: true });
+  if (genres.length) {
+    fields.push({ name: "✦ Genres", value: genres.map((g) => `\`${g}\``).join("  "), inline: false });
+  }
+  if (trailerUrl) {
+    fields.push({ name: "🎬 Trailer", value: `[${title} – Official Trailer](${trailerUrl})`, inline: false });
+  }
+
+  const embed: Record<string, unknown> = {
+    color: embedColor,
+    author: { name: "👑 PREMIUM  •  ANIME UNIVERSE", url: siteUrl },
+    title,
+    url: siteUrl,
+    description: descParts.join("\n\n") || `Recommended by **${username}** on Anime Universe.`,
+    fields,
+    footer: { text: "✦ Shared from Anime Universe  •  animeuniverse.pages.dev" },
+    timestamp: new Date().toISOString(),
+  };
+
+  if (posterUrl && bannerUrl) {
+    embed.thumbnail = { url: posterUrl };
+    embed.image = { url: bannerUrl };
+  } else if (posterUrl) {
+    embed.image = { url: posterUrl };
+  } else if (bannerUrl) {
+    embed.image = { url: bannerUrl };
+  }
+
+  const buttons: Array<Record<string, unknown>> = [];
+  if (trailerUrl) {
+    buttons.push({ type: 2, style: 5, label: "Watch Trailer", url: trailerUrl });
+  }
+  buttons.push({ type: 2, style: 5, label: "Open Anime Universe", url: siteUrl });
+
+  recentSent.set(dedupeKey, now);
   let delivered = 0;
   const errors: string[] = [];
 
   for (const cfg of configs) {
     try {
-      const fd = new FormData();
-      fd.append("payload_json", JSON.stringify({
-        content: `By: ${username} <@&${cfg.role_id}>`,
-        allowed_mentions: { parse: [], roles: [String(cfg.role_id)] },
-        embeds: [
-          { color: embedColor, image: { url: `attachment://${fileName}` } },
-          { color: embedColor, description: bottomDesc },
-        ],
-        attachments: [{ id: 0, filename: fileName }],
-      }));
-      fd.append("files[0]", new Blob([decodedImg.bytes], { type: decodedImg.mime }), fileName);
       const r = await fetch(`${DISCORD_API}/channels/${cfg.channel_id}/messages`, {
         method: "POST",
-        headers: { Authorization: `Bot ${botToken}` },
-        body: fd,
+        headers: {
+          Authorization: `Bot ${botToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          content: `By: ${username} <@&${cfg.role_id}>`,
+          allowed_mentions: { parse: [], roles: [String(cfg.role_id)] },
+          embeds: [embed],
+          components: [{ type: 1, components: buttons }],
+        }),
       });
       if (!r.ok) {
         const e = await r.json().catch(() => ({}));
