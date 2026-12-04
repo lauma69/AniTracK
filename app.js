@@ -3299,10 +3299,15 @@ function groupCommunityReviewsByAnime(reviews) {
       uniqueUserReviews.some((r) => Boolean(r.is_adult)) ||
       isHentaiOrAdultAnime(allGenres, Boolean(localMatch?.isAdult));
 
+    const resolvedGroupCover =
+      String(first.anime_cover_image || '').trim() ||
+      String(uniqueUserReviews.find((r) => String(r.anime_cover_image || '').trim())?.anime_cover_image || '').trim() ||
+      String(localMatch?.coverImage || '').trim();
+
     groups.push({
       anime_id: animeId,
       anime_title: first.anime_title || 'Anime',
-      anime_cover_image: first.anime_cover_image || '',
+      anime_cover_image: resolvedGroupCover,
       genres: allGenres,
       is_adult: isAdultFlag,
       average_rating10: avgRating10,
@@ -3440,49 +3445,95 @@ function resolveCommunityTemplateGroupForAnime(animeId, options = {}) {
 
 const TEMPLATE_ANIME_META_CACHE = new Map();
 
-async function fetchAnimeMetaForTemplate(animeId) {
-  const aid = Number(animeId || 0);
-  if (!aid) return null;
-  if (TEMPLATE_ANIME_META_CACHE.has(aid)) {
-    return TEMPLATE_ANIME_META_CACHE.get(aid);
-  }
+async function queryAniListMetaSingle(query, variables) {
   try {
-    const query = `
-      query ($id: Int) {
-        Media(id: $id, type: ANIME) {
-          id
-          format
-          episodes
-          duration
-          status
-          season
-          seasonYear
-          genres
-          startDate { year month day }
-          coverImage { extraLarge large medium }
-          title { english romaji native }
-        }
-      }
-    `;
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), 4500) : null;
     const resp = await fetch('https://graphql.anilist.co', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ query, variables: { id: aid } }),
+      body: JSON.stringify({ query, variables }),
       signal: controller ? controller.signal : undefined
     });
     if (timer) clearTimeout(timer);
     if (!resp.ok) return null;
     const json = await resp.json().catch(() => null);
-    const media = json?.data?.Media || null;
-    if (media) {
-      TEMPLATE_ANIME_META_CACHE.set(aid, media);
-    }
-    return media;
+    return json?.data?.Media || null;
   } catch (_) {
     return null;
   }
+}
+
+async function fetchAnimeMetaForTemplate(animeId, animeTitle = '') {
+  const aid = Number(animeId || 0);
+  const cleanTitle = String(animeTitle || '').trim();
+  const cacheKey = aid > 0 ? `id:${aid}` : cleanTitle ? `title:${cleanTitle.toLowerCase()}` : '';
+  if (!cacheKey) return null;
+  if (TEMPLATE_ANIME_META_CACHE.has(cacheKey)) {
+    return TEMPLATE_ANIME_META_CACHE.get(cacheKey);
+  }
+  const fields = `
+    id
+    idMal
+    format
+    episodes
+    duration
+    status
+    season
+    seasonYear
+    genres
+    startDate { year month day }
+    coverImage { extraLarge large medium }
+    title { english romaji native }
+  `;
+
+  let media = null;
+  if (aid > 0) {
+    media = await queryAniListMetaSingle(
+      `query ($id: Int) { Media(id: $id, type: ANIME) { ${fields} } }`,
+      { id: aid }
+    );
+    if (!media) {
+      media = await queryAniListMetaSingle(
+        `query ($idMal: Int) { Media(idMal: $idMal, type: ANIME) { ${fields} } }`,
+        { idMal: aid }
+      );
+    }
+  }
+  if (!media && cleanTitle.length >= 2) {
+    media = await queryAniListMetaSingle(
+      `query ($search: String) { Media(search: $search, type: ANIME) { ${fields} } }`,
+      { search: cleanTitle }
+    );
+  }
+  if (media) {
+    TEMPLATE_ANIME_META_CACHE.set(cacheKey, media);
+  }
+  return media;
+}
+
+function loadImageFromDataUrl(dataUrl) {
+  const clean = String(dataUrl || '').trim();
+  if (!clean || !clean.startsWith('data:image/')) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const el = new Image();
+    el.onload = () => resolve((el.naturalWidth || el.width) > 0 ? el : null);
+    el.onerror = () => resolve(null);
+    el.src = clean;
+  });
+}
+
+function readBlobAsDataUrl(blob) {
+  return new Promise((resolve) => {
+    try {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(blob);
+    } catch (_) {
+      resolve('');
+    }
+  });
 }
 
 async function decodeImageBlobToElement(blob) {
@@ -3497,7 +3548,14 @@ async function decodeImageBlobToElement(blob) {
   setTimeout(() => {
     try { URL.revokeObjectURL(objUrl); } catch (_) {}
   }, 5000);
-  return img && img.naturalWidth > 0 ? img : null;
+  if (img && (img.naturalWidth || img.width) > 0) return img;
+
+  // Fallback for strict mobile/Tauri WebViews where blob: URLs fail to decode into Image()
+  const dataUrl = await readBlobAsDataUrl(blob);
+  if (dataUrl) {
+    return await loadImageFromDataUrl(dataUrl);
+  }
+  return null;
 }
 
 async function fetchImageElementViaUrl(targetUrl, fetchOpts = {}) {
@@ -3513,9 +3571,37 @@ async function fetchImageElementViaUrl(targetUrl, fetchOpts = {}) {
   }
 }
 
-async function loadCanvasSafeImage(url) {
-  const cleanUrl = String(url || '').trim();
-  if (!cleanUrl) return null;
+async function fetchPosterImageViaEdgeFunction(posterUrl, animeId = 0, animeTitle = '') {
+  try {
+    const res = await supabaseRequest('/functions/v1/discord-recommend', 'POST', {
+      action: 'fetch_poster',
+      poster_url: String(posterUrl || '').trim(),
+      anime_id: Number(animeId || 0) || 0,
+      anime_title: String(animeTitle || '').trim()
+    });
+    if (res && res.ok && typeof res.data_url === 'string' && res.data_url.startsWith('data:image/')) {
+      return await loadImageFromDataUrl(res.data_url);
+    }
+  } catch (_) {}
+  return null;
+}
+
+async function loadCanvasSafeImage(url, options = {}) {
+  const rawUrl = String(url || '').trim();
+  const cleanUrl = rawUrl.replace(/^http:\/\//i, 'https://');
+  const animeId = Number(options.animeId || 0) || 0;
+  const animeTitle = String(options.animeTitle || '').trim();
+
+  if (!cleanUrl) {
+    if (animeId > 0 || animeTitle) {
+      return await fetchPosterImageViaEdgeFunction('', animeId, animeTitle);
+    }
+    return null;
+  }
+
+  if (cleanUrl.startsWith('data:image/')) {
+    return await loadImageFromDataUrl(cleanUrl);
+  }
 
   const isExternalHttp = /^https?:\/\//i.test(cleanUrl);
   const isSameOrigin =
@@ -3535,18 +3621,26 @@ async function loadCanvasSafeImage(url) {
     const directImg = await fetchImageElementViaUrl(cleanUrl, { mode: 'cors', credentials: 'omit' });
     if (directImg) return directImg;
 
-    // 3. Public CORS-safe image proxy fallback so external anime posters never fail even locally
+    // 3. Guaranteed server-side CORS-free Supabase Edge Function poster fetch (uses active /api/supabase path)
+    const edgeImg = await fetchPosterImageViaEdgeFunction(cleanUrl, animeId, animeTitle);
+    if (edgeImg) return edgeImg;
+
+    // 4. Public CORS-safe image proxy fallback (full URL + stripped URL)
+    const wsrvFull = `https://wsrv.nl/?url=${encodeURIComponent(cleanUrl)}&output=png`;
+    const wsrvImg1 = await fetchImageElementViaUrl(wsrvFull, { mode: 'cors', credentials: 'omit' });
+    if (wsrvImg1) return wsrvImg1;
+
     const stripped = cleanUrl.replace(/^https?:\/\//i, '');
-    const wsrvUrl = `https://wsrv.nl/?url=${encodeURIComponent(stripped)}&output=png`;
-    const wsrvImg = await fetchImageElementViaUrl(wsrvUrl, { mode: 'cors', credentials: 'omit' });
-    if (wsrvImg) return wsrvImg;
+    const wsrvStripped = `https://wsrv.nl/?url=${encodeURIComponent(stripped)}&output=png`;
+    const wsrvImg2 = await fetchImageElementViaUrl(wsrvStripped, { mode: 'cors', credentials: 'omit' });
+    if (wsrvImg2) return wsrvImg2;
   }
 
   // Final fallback for same-origin/CORS-enabled assets
   return new Promise((resolve) => {
     const el = new Image();
     el.crossOrigin = 'anonymous';
-    el.onload = () => resolve(el.naturalWidth > 0 ? el : null);
+    el.onload = () => resolve((el.naturalWidth || el.width) > 0 ? el : null);
     el.onerror = () => resolve(null);
     el.src = cleanUrl;
   });
@@ -3700,10 +3794,11 @@ async function renderCommunityTemplateToPngBlob(grp) {
     };
   });
 
-  // Ensure we always have a valid anime poster URL before rendering (fallback to AniList if missing)
+  // Ensure we always have a valid anime poster URL before rendering (fallback to AniList / idMal / title search)
+  const posterOpts = { animeId: grp.anime_id, animeTitle: grp.anime_title };
   let resolvedPosterUrl = String(grp.anime_cover_image || '').trim();
-  if (!resolvedPosterUrl && grp.anime_id) {
-    const meta = await fetchAnimeMetaForTemplate(grp.anime_id);
+  if (!resolvedPosterUrl && (grp.anime_id || grp.anime_title)) {
+    const meta = await fetchAnimeMetaForTemplate(grp.anime_id, grp.anime_title);
     resolvedPosterUrl = String(
       meta?.coverImage?.extraLarge || meta?.coverImage?.large || meta?.coverImage?.medium || ''
     ).trim();
@@ -3711,7 +3806,7 @@ async function renderCommunityTemplateToPngBlob(grp) {
 
   // Preload poster, character decoration artwork, and contributor avatars/frames in parallel
   let [posterImg, decArtworkImg, ...contributorImgs] = await Promise.all([
-    loadCanvasSafeImage(resolvedPosterUrl),
+    loadCanvasSafeImage(resolvedPosterUrl, posterOpts),
     leadDec && displayMode === 'FULL' ? loadCanvasSafeImage(leadDec.img) : Promise.resolve(null),
     ...visibleContributors.flatMap((c) => [
       loadCanvasSafeImage(c.avatarPreset?.img),
@@ -3720,13 +3815,13 @@ async function renderCommunityTemplateToPngBlob(grp) {
   ]);
 
   // If the stored poster URL failed to load (e.g. expired CDN link), fetch fresh cover from AniList and retry once
-  if (!posterImg && grp.anime_id) {
-    const freshMeta = await fetchAnimeMetaForTemplate(grp.anime_id);
+  if (!posterImg && (grp.anime_id || grp.anime_title)) {
+    const freshMeta = await fetchAnimeMetaForTemplate(grp.anime_id, grp.anime_title);
     const freshCover = String(
       freshMeta?.coverImage?.extraLarge || freshMeta?.coverImage?.large || freshMeta?.coverImage?.medium || ''
     ).trim();
     if (freshCover && freshCover !== resolvedPosterUrl) {
-      posterImg = await loadCanvasSafeImage(freshCover);
+      posterImg = await loadCanvasSafeImage(freshCover, posterOpts);
     }
   }
 
@@ -3784,7 +3879,9 @@ async function renderCommunityTemplateToPngBlob(grp) {
   ctx.fill();
   ctx.clip();
   if (posterImg) {
-    const imgRatio = posterImg.width / Math.max(1, posterImg.height);
+    const imgW = posterImg.naturalWidth || posterImg.width || posterW;
+    const imgH = posterImg.naturalHeight || posterImg.height || posterH;
+    const imgRatio = imgW / Math.max(1, imgH);
     const boxRatio = posterW / posterH;
     let drawW = posterW;
     let drawH = posterH;
@@ -4184,7 +4281,8 @@ async function executeDiscordRecommendationSlashCommand(activeAnime, commandText
 
     // Fetch rich AniList metadata (format, episodes, movie duration, release date, status, genres)
     // and ensure coverImage is always fresh for the template PNG
-    const [aniMeta] = await Promise.all([fetchAnimeMetaForTemplate(aid)]);
+    const resolvedTitle = activeAnime.titleEnglish || activeAnime.title || grp.anime_title || '';
+    const [aniMeta] = await Promise.all([fetchAnimeMetaForTemplate(aid, resolvedTitle)]);
     if (!grp.anime_cover_image && aniMeta?.coverImage) {
       grp.anime_cover_image =
         aniMeta.coverImage.extraLarge || aniMeta.coverImage.large || aniMeta.coverImage.medium || '';
@@ -4216,6 +4314,7 @@ async function executeDiscordRecommendationSlashCommand(activeAnime, commandText
 
     await supabaseRequest('/functions/v1/discord-recommend', 'POST', {
       anime_id: aid,
+      anime_title: resolvedTitle,
       image_base64: imageBase64,
       accent_color: accentColorHex,
       anime_info: animeInfo

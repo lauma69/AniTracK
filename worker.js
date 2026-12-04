@@ -183,12 +183,27 @@ const ALLOWED_IMAGE_HOST_SUFFIXES = [
   'kitsu.app',
   'supabase.co',
   'weserv.nl',
-  'wsrv.nl'
+  'wsrv.nl',
+  'bgm.tv',
+  'tmdb.org',
+  'thetvdb.com',
+  'media-amazon.com',
+  'crunchyroll.com',
+  'vrv.co',
+  'imgur.com',
+  'cloudinary.com',
+  'googleusercontent.com',
+  'shikimori.one',
+  'hdslb.com',
+  'bilibili.com',
+  'qpic.cn',
+  'qq.com',
+  'doubanio.com'
 ];
 
 function isAllowedImageHost(hostname) {
   const host = String(hostname || '').toLowerCase().trim();
-  if (!host || host === 'localhost' || /^[0-9.]+$/.test(host) || host.includes(':')) {
+  if (!host || host === 'localhost' || host.endsWith('.local') || /^[0-9.]+$/.test(host) || host.includes(':')) {
     return false;
   }
   return ALLOWED_IMAGE_HOST_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
@@ -210,6 +225,9 @@ async function handleImageProxy(request) {
     } catch (_) {
       return new Response('Malformed URL', { status: 400, headers: CORS_HEADERS });
     }
+    if (targetUrl.protocol === 'http:') {
+      targetUrl.protocol = 'https:';
+    }
     if (targetUrl.protocol !== 'https:' || !isAllowedImageHost(targetUrl.hostname)) {
       return new Response('Disallowed image host', { status: 403, headers: CORS_HEADERS });
     }
@@ -217,15 +235,15 @@ async function handleImageProxy(request) {
       method: 'GET',
       redirect: 'follow',
       headers: {
-        Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8,*/*;q=0.5',
-        'User-Agent': 'AnimeUniverse-ImageProxy/1.0'
+        Accept: 'image/png,image/jpeg,image/webp,image/*;q=0.8,*/*;q=0.5',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36'
       }
     });
     if (!upstream.ok) {
       return new Response('Upstream image unavailable', { status: upstream.status, headers: CORS_HEADERS });
     }
-    const contentType = String(upstream.headers.get('content-type') || '').toLowerCase();
-    if (!contentType.startsWith('image/')) {
+    const contentType = String(upstream.headers.get('content-type') || 'image/jpeg').toLowerCase();
+    if (!contentType.startsWith('image/') && !contentType.includes('octet-stream')) {
       return new Response('Upstream resource is not an image', { status: 415, headers: CORS_HEADERS });
     }
     const bytes = await upstream.arrayBuffer();
@@ -236,7 +254,7 @@ async function handleImageProxy(request) {
       status: 200,
       headers: {
         ...CORS_HEADERS,
-        'Content-Type': contentType,
+        'Content-Type': contentType.startsWith('image/') ? contentType : 'image/jpeg',
         'Cache-Control': 'public, max-age=86400'
       }
     });
